@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-k) — 🐛 Caja Chica: saldo negativo tras reiniciar contadores
+
+#### 🐛 Bug — Salidas no se archivaban al reiniciar contadores → saldo negativo
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** `handleReiniciarContadores` filtaba `salidasCaja` del estado local (podía estar incompleto o desactualizado), dejando `sals = []`. Resultado: las distribuciones se archivaban (Recibido = $0) pero las salidas no (Transferido seguía > $0), produciendo saldo negativo. Corrección: re-fetch directo de Firestore (`getCollectionDocs` para `cajasDistribuciones` y `cajasSalidas`) antes de archivar. Ahora la función también cubre registros que puedan estar fuera del estado local. Las cajas afectadas (ANGEL, ERIK, AZLY) se reparan haciendo clic en "Reiniciar contadores" de nuevo.
+- **Horas estimadas:** 0.5 hr
+
+---
+
 ### 2026-12-01 (sesión 01-j) — ✨ Efectivo: filtrar cancelados + editar importe admin; Recibos: sustituir folio cancelado
 
 #### 🐛 Bug — #0126 y otros recibos cancelados aparecían activos en Control de Efectivo

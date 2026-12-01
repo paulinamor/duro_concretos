@@ -660,19 +660,37 @@ export default function CajaChicaPage() {
   async function handleReiniciarContadores() {
     if (!cajaActual) return;
     if (!confirm(`¿Reiniciar los contadores de "${cajaActual.nombre}" a $0? Los gastos y el historial del principal no cambian.`)) return;
-    const dists = distribuciones.filter(d => d.cajaId === cajaActual.id && !d.archivado);
-    const sals  = salidasCaja.filter(s => s.cajaId === cajaActual.id && !s.archivado);
-    if (dists.length === 0 && sals.length === 0) {
-      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "info", message: "Los contadores ya están en $0." } }));
-      return;
-    }
     try {
+      // Re-fetch from Firestore to bypass any stale state
+      const [freshDists, freshSals] = await Promise.all([
+        getCollectionDocs<DistribucionCaja>(COLLECTIONS.cajasDistribuciones),
+        getCollectionDocs<SalidaCaja>(COLLECTIONS.cajasSalidas),
+      ]);
+      const dists = freshDists.filter(d => d.cajaId === cajaActual.id && !d.archivado);
+      const sals  = freshSals.filter(s => s.cajaId === cajaActual.id && !s.archivado);
+      if (dists.length === 0 && sals.length === 0) {
+        window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "info", message: "Los contadores ya están en $0." } }));
+        return;
+      }
       await Promise.all([
         ...dists.map(d => upsertDocument(COLLECTIONS.cajasDistribuciones, d.id, { archivado: true })),
         ...sals.map(s => upsertDocument(COLLECTIONS.cajasSalidas, s.id, { archivado: true })),
       ]);
-      setDistribuciones(prev => prev.map(d => dists.some(x => x.id === d.id) ? { ...d, archivado: true } : d));
-      setSalidasCaja(prev => prev.map(s => sals.some(x => x.id === s.id) ? { ...s, archivado: true } : s));
+      // Merge fresh archived records into state (handles records not yet in local state)
+      const distIds = new Set(dists.map(d => d.id));
+      const salIds  = new Set(sals.map(s => s.id));
+      setDistribuciones(prev => {
+        const existing = new Set(prev.map(d => d.id));
+        const updated  = prev.map(d => distIds.has(d.id) ? { ...d, archivado: true } : d);
+        const added    = dists.filter(d => !existing.has(d.id)).map(d => ({ ...d, archivado: true }));
+        return [...updated, ...added];
+      });
+      setSalidasCaja(prev => {
+        const existing = new Set(prev.map(s => s.id));
+        const updated  = prev.map(s => salIds.has(s.id) ? { ...s, archivado: true } : s);
+        const added    = sals.filter(s => !existing.has(s.id)).map(s => ({ ...s, archivado: true }));
+        return [...updated, ...added];
+      });
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: `Contadores de "${cajaActual.nombre}" reiniciados a $0.` } }));
     } catch {
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "Error al reiniciar. Intenta de nuevo." } }));
