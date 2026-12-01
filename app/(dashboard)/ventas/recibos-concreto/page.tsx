@@ -56,6 +56,7 @@ function createReceipt(receipts: ConcreteReceipt[]): ConcreteReceipt {
     aditivos: defaultAditivos.map((a) => ({ ...a })),
     extrasLibres: [],
     anticipo: 0,
+    saldoFavor: 0,
     nota: "",
     firmaCliente: "",
     recibidoPor: "",
@@ -316,7 +317,7 @@ export default function RecibosConcretoPage() {
       upsertDocument(COLLECTIONS.programaciones, progId, {
         dia: nextReceipt.fecha, cliente: nextReceipt.cliente,
         reciboFolio: `#${String(num).padStart(4, "0")}`, total: realTotal,
-        montoPagado: nextReceipt.anticipo ?? 0, nombreObra: nextReceipt.direccionObra,
+        montoPagado: (nextReceipt.anticipo ?? 0) + (nextReceipt.saldoFavor ?? 0), nombreObra: nextReceipt.direccionObra,
         origenRecibo: true, reciboId: docId, planta: receiptPlanta,
       }).catch((err) => console.error("syncCobros:", err));
     } else {
@@ -1117,11 +1118,19 @@ export default function RecibosConcretoPage() {
               {/* ── Anticipo y nota ── */}
               <section className="space-y-3">
                 <p className={lbl + " border-b border-gray-100 pb-1.5 !mb-0"}>Anticipo y observaciones</p>
-                <div>
-                  <label className={lbl}>Anticipo</label>
-                  <input type="number" min={0} value={numVal(receipt.anticipo)} placeholder="$0.00"
-                    onChange={(e) => updateReceipt({ anticipo: parseNum(e.target.value) })}
-                    className={inp} onWheel={(e) => e.currentTarget.blur()} />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={lbl}>Anticipo</label>
+                    <input type="number" min={0} value={numVal(receipt.anticipo)} placeholder="$0.00"
+                      onChange={(e) => updateReceipt({ anticipo: parseNum(e.target.value) })}
+                      className={inp} onWheel={(e) => e.currentTarget.blur()} />
+                  </div>
+                  <div>
+                    <label className={lbl}>Saldo a favor aplicado</label>
+                    <input type="number" min={0} value={numVal(receipt.saldoFavor ?? 0)} placeholder="$0.00"
+                      onChange={(e) => updateReceipt({ saldoFavor: parseNum(e.target.value) })}
+                      className={inp} onWheel={(e) => e.currentTarget.blur()} />
+                  </div>
                 </div>
                 <div>
                   <label className={lbl}>Observaciones</label>
@@ -1158,7 +1167,7 @@ export default function RecibosConcretoPage() {
             </div>
 
             {/* Totals */}
-            <div className="grid grid-cols-3 gap-3 px-6 py-3 border-t border-gray-100 bg-gray-50 shrink-0">
+            <div className={`grid gap-3 px-6 py-3 border-t border-gray-100 bg-gray-50 shrink-0 ${(receipt.saldoFavor ?? 0) > 0 ? "grid-cols-4" : "grid-cols-3"}`}>
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-500">Total</p>
                 <p className="text-lg font-bold text-gray-900">{money(realTotal)}</p>
@@ -1167,6 +1176,12 @@ export default function RecibosConcretoPage() {
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-500">Anticipo</p>
                 <p className="text-lg font-bold text-blue-600">{money(receipt.anticipo)}</p>
               </div>
+              {(receipt.saldoFavor ?? 0) > 0 && (
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-500">A favor</p>
+                  <p className="text-lg font-bold text-emerald-600">-{money(receipt.saldoFavor ?? 0)}</p>
+                </div>
+              )}
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-500">Resta</p>
                 <p className="text-lg font-bold text-[#CC2229]">{money(realResta)}</p>
@@ -1479,6 +1494,12 @@ export default function RecibosConcretoPage() {
                   <span style={{ fontSize: 10 }}>ANTICIPO(S):</span>
                   <span style={{ fontSize: 10 }}>$ {moneyNum(receipt.anticipo)}</span>
                 </div>
+                {(receipt.saldoFavor ?? 0) > 0 && (
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr auto", borderBottom: "1px solid #ccc", padding: "5px 10px", background: "#f0fdf4" }}>
+                    <span style={{ fontSize: 10, color: "#166534" }}>SALDO A FAVOR APLICADO:</span>
+                    <span style={{ fontSize: 10, color: "#166534" }}>-$ {moneyNum(receipt.saldoFavor ?? 0)}</span>
+                  </div>
+                )}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr auto", padding: "6px 10px", background: "#1e3a5f" }}>
                   <span style={{ fontSize: 11, fontWeight: 800, color: "white" }}>RESTA / SALDO:</span>
                   <span style={{ fontSize: 13, fontWeight: 900, color: "white" }}>$ {moneyNum(realResta)}</span>

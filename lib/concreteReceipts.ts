@@ -67,6 +67,7 @@ export interface ConcreteReceipt {
 
   // Financial / metadata
   anticipo: number;
+  saldoFavor?: number;
   nota: string;
   firmaCliente: string;
   recibidoPor: string;
@@ -222,7 +223,7 @@ export function calculateConcreteReceiptTotal(r: ConcreteReceipt): { total: numb
 
   const total = concreteTotal + metrosVaciosTotal + bombaTotal + aditivosTotal + extrasTotal;
   const totalAbonos = (r.abonos ?? []).reduce((s, a) => s + a.monto, 0);
-  const resta = Math.max(total - (r.anticipo ?? 0) - totalAbonos, 0);
+  const resta = Math.max(total - (r.anticipo ?? 0) - (r.saldoFavor ?? 0) - totalAbonos, 0);
   return { total, resta };
 }
 

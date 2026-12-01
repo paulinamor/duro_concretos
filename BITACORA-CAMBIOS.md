@@ -7,6 +7,24 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-c) — ✨ Saldo a favor aplicado en recibos de concreto
+
+#### ✨ Mejora — Campo "Saldo a favor aplicado" en recibo de concreto
+- **Archivos:** `lib/concreteReceipts.ts`, `app/(dashboard)/ventas/recibos-concreto/page.tsx`
+- **Descripción:** Se agregó el campo `saldoFavor?: number` a `ConcreteReceipt`. El cálculo de `resta` ahora descuenta `anticipo + saldoFavor + abonos`. En el formulario aparece al lado de "Anticipo" (grid 2 cols). El panel de totales muestra columna "A favor" (en verde) solo cuando es > 0. El PDF impreso incluye línea "SALDO A FAVOR APLICADO" en verde cuando aplica. Al sincronizar con `programaciones` (cobros), `montoPagado` incluye `anticipo + saldoFavor`. El flujo anterior requería ajustar m³ con decimales para cuadrar el monto — ya no es necesario.
+- **Horas estimadas:** 1 hr
+
+---
+
+### 2026-12-01 (sesión 01-b) — 🐛 Reportes mostraba entradas fantasma de recibos de concreto
+
+#### 🐛 Bug — Entradas con 0 m³ y total no-nulo en "Detalle de pedidos"
+- **Archivos:** `app/(dashboard)/reportes/page.tsx`
+- **Descripción:** Reportes consultaba TODOS los documentos de `programaciones` en el rango de fechas, incluidos los creados por `ventas/recibos-concreto` con prefijo `recibo-*` y campo `origenRecibo: true`. Esos documentos tienen `total` pero no tienen `m3Totales` ni `precioM3`, lo que producía filas visibles con "0 m³", sin vendedor ni recibo, con montos reales (ej. Roberto Peña 30-nov: $39,600 / $25,117 / $6,500). Fix: agregar `origenRecibo?: boolean` al tipo local `Programacion` y filtrar `.filter((d) => !d.origenRecibo)` antes de `setProgramaciones`. Mismo patrón ya usado en `ventas/programacion`, `finanzas/cobros`, `transporte/programacion` y `crm/clientes`.
+- **Horas estimadas:** 0.5 hr
+
+---
+
 ### 2026-12-01 (sesión 01-a) — 🐛 Diagnóstico mejorado de e.firma vencida en SAT Configurar
 
 #### 🐛 Bug — Mensaje de error genérico en validación de e.firma

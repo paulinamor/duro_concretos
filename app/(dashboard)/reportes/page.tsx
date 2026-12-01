@@ -39,6 +39,7 @@ interface Programacion {
   tdBom?: string;
   planta?: string;
   fase?: string;
+  origenRecibo?: boolean;
 }
 
 type Period = "semana" | "mes" | "mes-anterior" | "trimestre" | "año" | "personalizado";
@@ -263,7 +264,7 @@ export default function ReportesPage() {
     }
     const isoEarliest = earliest.toISOString().slice(0, 10);
     getCollectionDocs<Programacion>(COLLECTIONS.programaciones, [where("dia", ">=", isoEarliest)])
-      .then((docs) => setProgramaciones(filterByPlanta(docs)))
+      .then((docs) => setProgramaciones(filterByPlanta(docs.filter((d) => !d.origenRecibo))))
       .finally(() => setLoading(false));
   }, [period, customStart, customEnd]);
 
