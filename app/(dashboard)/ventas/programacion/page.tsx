@@ -52,6 +52,7 @@ interface Programacion {
   tuberiaExtra: number | null;
   permisosOC: number | null;
   m3Vacios: number | null;
+  precioM3Vacios?: number | null;
   totalXM3: number | null;
   total: number | null;
   recibo: string;
@@ -109,6 +110,7 @@ type VForm = {
   direccion: string;
   m3Totales: string;
   m3Vacios: string;
+  precioM3Vacios: string;
   paraUso: string;
   resistencia: string;
   extras: string;
@@ -127,7 +129,7 @@ function emptyForm(dia: string): VForm {
   return {
     dia, horaEntrega: "", diaHoraPedido: nowLocalISO(), cliente: "", telefono: "",
     obraNombre: "", direccion: "",
-    m3Totales: "", m3Vacios: "", paraUso: "", resistencia: "", extras: "", tdBom: "",
+    m3Totales: "", m3Vacios: "", precioM3Vacios: "", paraUso: "", resistencia: "", extras: "", tdBom: "",
     precioM3: "", precioM3Bomba: "",
     kiloFibra: "", m3Imper: "", tuberiaExtra: "", permisosOC: "", tiempoExtraCosto: "",
     planta: getCapturePlanta(),
@@ -145,6 +147,7 @@ function formFromProg(p: Programacion): VForm {
     direccion: p.direccion,
     m3Totales: p.m3Totales != null ? String(p.m3Totales) : "",
     m3Vacios: p.m3Vacios != null ? String(p.m3Vacios) : "",
+    precioM3Vacios: p.precioM3Vacios != null ? String(p.precioM3Vacios) : "",
     paraUso: p.paraUso ?? "",
     resistencia: p.resistencia ?? "",
     extras: p.extras ?? "",
@@ -910,10 +913,19 @@ function PedidoDrawer({
             <div>
               <label className={lbl}>M³ vacíos</label>
               <input type="number" step="0.5" min="0" value={form.m3Vacios}
-                onChange={(e) => set("m3Vacios", e.target.value)} placeholder="0" className={inp}
+                onChange={(e) => { set("m3Vacios", e.target.value); if (!e.target.value) set("precioM3Vacios", ""); }}
+                placeholder="0" className={inp}
                 onWheel={(e) => e.currentTarget.blur()} />
             </div>
           </div>
+          {parseFloat(form.m3Vacios) > 0 && (
+            <div>
+              <label className={lbl}>Precio M³ vacíos <span className="text-gray-400 font-normal">(cargo por m³ no entregado)</span></label>
+              <input type="number" step="1" min="0" value={form.precioM3Vacios}
+                onChange={(e) => set("precioM3Vacios", e.target.value)} placeholder="$0.00" className={inp}
+                onWheel={(e) => e.currentTarget.blur()} />
+            </div>
+          )}
 
           {/* Resistencia */}
           <div>
@@ -1333,6 +1345,7 @@ export default function VentasProgramacionPage() {
   async function handleSave(form: VForm, existingId?: string) {
     const m3 = parseFloat(form.m3Totales) || null;
     const m3Vacios = form.m3Vacios ? parseFloat(form.m3Vacios) : null;
+    const precioM3Vacios = form.precioM3Vacios ? parseFloat(form.precioM3Vacios) : null;
     const precioM3 = form.precioM3 ? parseFloat(form.precioM3) : null;
     const precioM3Bomba = form.precioM3Bomba ? parseFloat(form.precioM3Bomba) : null;
     const kiloFibra = form.kiloFibra ? parseFloat(form.kiloFibra) : null;
@@ -1346,7 +1359,8 @@ export default function VentasProgramacionPage() {
     function calcTotal(): number | null {
       if (!m3 || !precioM3) return null;
       const txm3 = (precioM3 ?? 0) + (precioM3Bomba ?? 0) + (kiloFibra ?? 0) + (m3Imper ?? 0);
-      const t = txm3 * m3 + (permisosOC ?? 0) + (tuberiaExtra ?? 0) + (tiempoExtraCosto ?? 0);
+      const vaciosTotal = (m3Vacios ?? 0) * (precioM3Vacios ?? 0);
+      const t = txm3 * m3 + vaciosTotal + (permisosOC ?? 0) + (tuberiaExtra ?? 0) + (tiempoExtraCosto ?? 0);
       return t > 0 ? t : null;
     }
     if (existingId) {
@@ -1372,7 +1386,7 @@ export default function VentasProgramacionPage() {
       const newValues: Record<string, unknown> = {
         dia: form.dia, cliente: form.cliente.trim().toUpperCase().replace(/\s+/g, " "),
         telefono: form.telefono.trim(), direccion: form.direccion.trim(),
-        m3Totales: m3, m3Vacios, paraUso: form.paraUso.trim(),
+        m3Totales: m3, m3Vacios, precioM3Vacios, paraUso: form.paraUso.trim(),
         resistencia: form.resistencia.trim(), extras: form.extras.trim(),
         tdBom: normalizeTdBom(form.tdBom), hora: form.horaEntrega.trim(), precioM3, precioM3Bomba,
         kiloFibra, m3Imper, tuberiaExtra, permisosOC, tiempoExtraCosto,
@@ -1427,6 +1441,7 @@ export default function VentasProgramacionPage() {
         metodoPago: "", fechaPago: "",
         choferes: [],
         m3Vacios,
+        precioM3Vacios,
         precioM3,
         precioM3Bomba,
         factorBomba: null, aplicarFactorBomba: false, ltoAcelr: null,

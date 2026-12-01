@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-d) — ✨ Precio M³ vacíos en programación de ventas
+
+#### ✨ Mejora — Campo "Precio M³ vacíos" en drawer de Nuevo/Editar Pedido
+- **Archivos:** `app/(dashboard)/ventas/programacion/page.tsx`
+- **Descripción:** Se agregó `precioM3Vacios` al tipo `Programacion`, al tipo `VForm`, a `emptyForm()`, a `formFromProg()`, al objeto `newValues` (edición) y a `newProg` (nuevo). El campo aparece en el formulario justo debajo del grid M³ solicitados / M³ vacíos, solo cuando `m3Vacios > 0`. El `calcTotal()` ahora suma `m3Vacios × precioM3Vacios` al total. Reportes no requirió cambio: usa `r.total` que ya refleja el cargo. Al borrar los m³ vacíos, el campo precio se limpia automáticamente.
+- **Horas estimadas:** 0.5 hr
+
+---
+
 ### 2026-12-01 (sesión 01-c) — ✨ Saldo a favor aplicado en recibos de concreto
 
 #### ✨ Mejora — Campo "Saldo a favor aplicado" en recibo de concreto
