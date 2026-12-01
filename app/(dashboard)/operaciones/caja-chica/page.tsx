@@ -44,6 +44,7 @@ interface DistribucionCaja {
   cajaOrigenId?: string;
   cajaOrigenNombre?: string;
   creadoEn?: string;
+  archivado?: boolean;
 }
 
 interface SalidaCaja {
@@ -364,6 +365,8 @@ export default function CajaChicaPage() {
   const [devolverGuardando, setDevolverGuardando] = useState(false);
   const [showEditarGasto, setShowEditarGasto] = useState<GastoCajaChica | null>(null);
   const [showEditarDist, setShowEditarDist]   = useState<DistribucionCaja | null>(null);
+  const [mostrarArchivadas, setMostrarArchivadas] = useState(false);
+  const [archivando, setArchivando]           = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -459,10 +462,9 @@ export default function CajaChicaPage() {
     );
   });
 
-  const distsFiltradas = useMemo(
-    () => [...distribuciones].sort((a, b) => b.fecha.localeCompare(a.fecha)),
-    [distribuciones],
-  );
+  const distsActivas   = useMemo(() => distribuciones.filter(d => !d.archivado).sort((a, b) => b.fecha.localeCompare(a.fecha)), [distribuciones]);
+  const distsArchivadas = useMemo(() => distribuciones.filter(d => d.archivado).sort((a, b) => b.fecha.localeCompare(a.fecha)), [distribuciones]);
+  const distsFiltradas = mostrarArchivadas ? distsArchivadas : distsActivas;
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -654,6 +656,26 @@ export default function CajaChicaPage() {
     window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Movimiento actualizado." } }));
   }
 
+  async function handleArchivarHistorial(restaurar = false) {
+    const targets = distribuciones.filter(d => restaurar ? d.archivado : !d.archivado);
+    if (targets.length === 0) return;
+    setArchivando(true);
+    try {
+      await Promise.all(targets.map(d => upsertDocument(COLLECTIONS.cajasDistribuciones, d.id, { archivado: !restaurar })));
+      setDistribuciones(prev => prev.map(d =>
+        targets.some(t => t.id === d.id) ? { ...d, archivado: !restaurar } : d
+      ));
+      window.dispatchEvent(new CustomEvent("duro:toast", {
+        detail: { type: "success", message: restaurar ? `${targets.length} registros restaurados.` : `${targets.length} registros archivados. Los saldos no cambiaron.` },
+      }));
+      if (restaurar) setMostrarArchivadas(false);
+    } catch {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "Error al archivar. Intenta de nuevo." } }));
+    } finally {
+      setArchivando(false);
+    }
+  }
+
   async function handleReactivarCaja(caja: CajaChicaConfig) {
     const updated = { ...caja, activa: true };
     setCajasInactivas(prev => prev.filter(c => c.id !== caja.id));
@@ -724,7 +746,7 @@ export default function CajaChicaPage() {
       estado:           "Aprobado",
       comprobanteEstado: "Validado",
       aprobadoEn:        isoNow(),
-      aprobadoPor:       "Admin",
+      aprobadoPor:       session?.name || session?.email || "Admin",
     };
     setGastos(prev => prev.map(g => g.folio === gasto.folio ? updated : g));
     try {
@@ -743,7 +765,7 @@ export default function CajaChicaPage() {
       ...showRechazar,
       estado:        "Rechazado",
       rechazadoEn:   isoNow(),
-      rechazadoPor:  "Admin",
+      rechazadoPor:  session?.name || session?.email || "Admin",
       motivoRechazo: motivo,
     };
     setGastos(prev => prev.map(g => g.folio === showRechazar.folio ? updated : g));
@@ -1026,22 +1048,22 @@ export default function CajaChicaPage() {
                   {distribuciones.length > 0 && (
                     <>
                       <p className="text-gray-500 text-xs uppercase tracking-wider mb-2">Historial de distribuciones a cajas</p>
-                      <div className="rounded-lg overflow-hidden border border-[#3A3A3A]">
+                      <div className="rounded-lg overflow-hidden border border-gray-200">
                         <table className="w-full text-xs">
                           <thead>
-                            <tr className="bg-[#242424]">
+                            <tr className="bg-gray-50 border-b border-gray-100">
                               {["Fecha", "Caja destino", "Concepto", "Monto"].map(h => (
                                 <th key={h} className="px-3 py-2 text-left text-gray-500 font-medium">{h}</th>
                               ))}
                             </tr>
                           </thead>
-                          <tbody>
-                            {[...distribuciones].sort((a, b) => b.fecha.localeCompare(a.fecha)).map((d, i) => (
-                              <tr key={d.id} className={i % 2 === 0 ? "bg-[#1A1A1A]" : "bg-[#1E1E1E]"}>
-                                <td className="px-3 py-2 text-gray-400">{isoToDisplay(d.fecha)}</td>
-                                <td className="px-3 py-2 text-white font-medium">{d.cajaNombre}</td>
-                                <td className="px-3 py-2 text-gray-400">{d.concepto}</td>
-                                <td className="px-3 py-2 text-orange-400 font-semibold text-right">${d.monto.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</td>
+                          <tbody className="divide-y divide-gray-100 bg-white">
+                            {[...distribuciones].sort((a, b) => b.fecha.localeCompare(a.fecha)).map((d) => (
+                              <tr key={d.id} className="hover:bg-gray-50 transition-colors">
+                                <td className="px-3 py-2 text-gray-500 whitespace-nowrap">{isoToDisplay(d.fecha)}</td>
+                                <td className="px-3 py-2 text-gray-900 font-medium">{d.cajaNombre || <span className="text-gray-400 italic">—</span>}</td>
+                                <td className="px-3 py-2 text-gray-500 max-w-[260px] truncate">{d.concepto}</td>
+                                <td className="px-3 py-2 text-orange-600 font-semibold text-right whitespace-nowrap">${d.monto.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1114,8 +1136,9 @@ export default function CajaChicaPage() {
                     {cajasConfig.map(c => {
                       const recibido  = distribuciones.filter(d => d.cajaId === c.id).reduce((s, d) => s + d.monto, 0);
                       const gastado   = gastos.filter(g => g.cajaId === c.id && g.estado === "Aprobado").reduce((s, g) => s + g.monto, 0);
+                      const salidas   = salidasCaja.filter(s => s.cajaId === c.id).reduce((s, x) => s + x.monto, 0);
                       const revision  = gastos.filter(g => g.cajaId === c.id && g.estado === "Revision").length;
-                      const saldo     = recibido - gastado;
+                      const saldo     = recibido - gastado - salidas;
                       return (
                         <tr key={c.id} className="hover:bg-[#2A2A2A] transition-colors cursor-pointer" onClick={() => setVistaActiva(c.id)}>
                           <td className="px-4 py-3 text-white font-medium">{c.nombre}</td>
@@ -1163,8 +1186,38 @@ export default function CajaChicaPage() {
 
           {distsFiltradas.length > 0 && (
             <div className="bg-[#242424] border border-[#3A3A3A] rounded-xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#3A3A3A]">
-                <h3 className="text-white font-semibold">Historial de distribuciones</h3>
+              <div className="px-5 py-4 border-b border-[#3A3A3A] flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-3">
+                  <h3 className="text-white font-semibold">Historial de distribuciones</h3>
+                  {distsArchivadas.length > 0 && (
+                    <button
+                      onClick={() => setMostrarArchivadas(v => !v)}
+                      className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
+                    >
+                      {mostrarArchivadas ? `← Ver activos (${distsActivas.length})` : `Ver archivados (${distsArchivadas.length})`}
+                    </button>
+                  )}
+                </div>
+                {isAdmin && !mostrarArchivadas && distsActivas.length > 0 && (
+                  <button
+                    onClick={() => handleArchivarHistorial(false)}
+                    disabled={archivando}
+                    className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-orange-400 border border-[#3A3A3A] hover:border-orange-800 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                  >
+                    <Archive size={12} />
+                    {archivando ? "Archivando…" : "Archivar historial"}
+                  </button>
+                )}
+                {isAdmin && mostrarArchivadas && distsArchivadas.length > 0 && (
+                  <button
+                    onClick={() => handleArchivarHistorial(true)}
+                    disabled={archivando}
+                    className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-green-400 border border-[#3A3A3A] hover:border-green-800 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                  >
+                    <RotateCcw size={12} />
+                    {archivando ? "Restaurando…" : "Restaurar todo"}
+                  </button>
+                )}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -1176,10 +1229,10 @@ export default function CajaChicaPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#3A3A3A]">
-                    {distsFiltradas.map(d => (
-                      <tr key={d.id} className="hover:bg-[#2A2A2A] transition-colors">
-                        <td className="px-4 py-3 text-gray-400 text-xs">{d.fecha}</td>
-                        <td className="px-4 py-3 text-white">{d.cajaNombre}</td>
+                    {distsFiltradas.map((d, i) => (
+                      <tr key={d.id} className={`hover:bg-[#2A2A2A] transition-colors ${i % 2 === 0 ? "" : "bg-[#282828]/40"}`}>
+                        <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap">{d.fecha}</td>
+                        <td className="px-4 py-3 text-white">{d.cajaNombre || <span className="text-gray-600 italic text-xs">Sin nombre</span>}</td>
                         <td className="px-4 py-3 text-gray-400 text-xs">{cajasConfig.find(c => c.id === d.cajaId)?.planta ?? (cajasInactivas.find(c => c.id === d.cajaId)?.planta ?? "—")}</td>
                         <td className="px-4 py-3">
                           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
@@ -1197,10 +1250,12 @@ export default function CajaChicaPage() {
                         <td className="px-4 py-3 text-gray-300">{d.concepto}</td>
                         <td className="px-4 py-3 text-gray-400 text-xs">{d.autorizadoPor}</td>
                         <td className="px-4 py-3">
-                          <button onClick={() => setShowEditarDist(d)} title="Editar movimiento"
-                            className="text-gray-600 hover:text-blue-400 transition-colors cursor-pointer p-1 rounded">
-                            <Pencil size={13} />
-                          </button>
+                          {!d.archivado && (
+                            <button onClick={() => setShowEditarDist(d)} title="Editar movimiento"
+                              className="text-gray-600 hover:text-blue-400 transition-colors cursor-pointer p-1 rounded">
+                              <Pencil size={13} />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1518,9 +1573,9 @@ export default function CajaChicaPage() {
                   {filteredGastos.length > 0 && (
                     <tfoot>
                       <tr className="bg-[#1A1A1A] border-t border-[#3A3A3A]">
-                        <td colSpan={5} className="px-3 py-2 text-xs text-gray-500 font-semibold">Total ({filteredGastos.length} gastos)</td>
+                        <td colSpan={5} className="px-3 py-2 text-xs text-gray-500 font-semibold">Total ({filteredGastos.filter(g => g.estado !== "Rechazado").length} gastos aprobados/en revisión)</td>
                         <td className="px-3 py-2 text-white font-bold text-sm">
-                          ${filteredGastos.reduce((s, g) => s + g.monto, 0).toLocaleString()}
+                          ${filteredGastos.filter(g => g.estado !== "Rechazado").reduce((s, g) => s + g.monto, 0).toLocaleString()}
                         </td>
                         <td colSpan={5} />
                       </tr>

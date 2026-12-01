@@ -7,6 +7,34 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-i) — ✨ Caja Chica: archivar historial de distribuciones sin afectar saldos
+
+#### ✨ Mejora — Botón "Archivar historial" en Historial de distribuciones
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Agrega campo `archivado?: boolean` a `DistribucionCaja`. Los registros archivados se ocultan del historial visual pero SIGUEN contando en los saldos de cada caja (ya que `totalRecibidoCaja` y `totalDistribuido` usan `distribuciones` completo sin filtrar archivados). El header del historial incluye botón "Archivar historial" (admin) que marca en batch todos los registros activos como `archivado:true`. Link "Ver archivados (n)" muestra los archivados con opción "Restaurar todo". Las filas archivadas no muestran el botón de editar.
+- **Horas estimadas:** 0.5 hr
+
+---
+
+### 2026-12-01 (sesión 01-h) — 🐛 Caja Chica: 3 bugs corregidos
+
+#### 🐛 Bug — Saldo incorrecto en tabla "Distribución por caja chica" (vista principal)
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** La tabla en vista Principal calculaba `saldo = recibido - gastado` sin descontar transferencias salientes (`transferencia_salida`) ni devoluciones (`devolucion_principal`). Causaba discrepancia visible entre el badge del tab (correcto) y la columna Saldo de la tabla. Corregido sumando `salidasCaja` al cálculo.
+- **Horas estimadas:** 0.25 hr
+
+#### 🐛 Bug — `aprobadoPor` / `rechazadoPor` hardcodeado como "Admin"
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Al aprobar o rechazar un gasto, los campos `aprobadoPor` / `rechazadoPor` siempre guardaban el string literal `"Admin"` en lugar del nombre real del usuario de sesión. Corregido usando `session?.name || session?.email || "Admin"`.
+- **Horas estimadas:** 0.1 hr
+
+#### 🐛 Bug — Pie de tabla de gastos sumaba gastos rechazados
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** El total en el `<tfoot>` de la tabla de gastos incluía los gastos rechazados, inflando el monto mostrado. Corregido excluyendo `estado === "Rechazado"` del conteo y la suma.
+- **Horas estimadas:** 0.1 hr
+
+---
+
 ### 2026-12-01 (sesión 01-g) — 🔧 Dev tools: recuperar folio #0126 desde navegador autenticado
 
 #### 🔧 Ajuste — Herramienta de recuperación de folios en /dev
