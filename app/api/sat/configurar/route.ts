@@ -32,11 +32,29 @@ export async function POST(req: NextRequest) {
     try {
       const fiel = Fiel.create(certBinary, keyBinary, password);
       if (!fiel.isValid()) {
-        return NextResponse.json({ error: "e.firma inválida o expirada. Verifica los archivos y la contraseña." }, { status: 422 });
+        // Contraseña y archivos OK pero isValid() = false → cert vencida o no es FIEL.
+        // Importar Credential para obtener detalles del certificado.
+        try {
+          const { Credential } = await import("@nodecfdi/credentials/node");
+          const cred = Credential.create(certBinary, keyBinary, password);
+          const cert = cred.certificate();
+          if (!cert.satType().isFiel()) {
+            return NextResponse.json({
+              error: "El archivo .cer es un CSD (sello digital), no una e.firma (FIEL). Usa el certificado de tu e.firma personal del SAT.",
+            }, { status: 422 });
+          }
+          const validTo = cert.validToDateTime();
+          const fmtDate = validTo.setLocale("es-MX").toFormat("dd 'de' MMMM 'de' yyyy");
+          return NextResponse.json({
+            error: `La e.firma está vencida desde el ${fmtDate}. Para continuar, renuévala en el SAT o en un módulo autorizado (SAT Módulo de Atención).`,
+          }, { status: 422 });
+        } catch {
+          return NextResponse.json({ error: "e.firma inválida o expirada. Verifica los archivos y la contraseña." }, { status: 422 });
+        }
       }
       rfc = fiel.getRfc();
     } catch (e) {
-      return NextResponse.json({ error: `e.firma incorrecta: ${(e as Error).message}` }, { status: 422 });
+      return NextResponse.json({ error: `Contraseña incorrecta o archivos dañados: ${(e as Error).message}` }, { status: 422 });
     }
 
     // Devolver datos al cliente — el cliente escribe en Firestore (tiene sesión autenticada)

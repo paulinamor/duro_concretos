@@ -5,6 +5,17 @@
 
 ---
 
+## Diciembre 2026
+
+### 2026-12-01 (sesión 01-a) — 🐛 Diagnóstico mejorado de e.firma vencida en SAT Configurar
+
+#### 🐛 Bug — Mensaje de error genérico en validación de e.firma
+- **Archivos:** `app/api/sat/configurar/route.ts`
+- **Descripción:** El endpoint `/api/sat/configurar` retornaba "e.firma inválida o expirada" sin distinguir entre contraseña incorrecta y certificado vencido. Se mejoró el diagnóstico: si `Fiel.create` no lanza excepción pero `isValid()` = false, se importa `Credential` para inspeccionar el certificado. Ahora se muestra: (a) si es CSD en vez de FIEL, o (b) la fecha exacta de vencimiento con instrucción de renovación. Causa raíz detectada: certificado DCO101009QDA con fecha `202205` vencido en mayo 2026.
+- **Horas estimadas:** 0.25 hr
+
+---
+
 ## Noviembre 2026
 
 ### 2026-11-27 (sesión 27-e) — ✨ Selector Planta en Ventas + Operador AppSelect en Inventario
