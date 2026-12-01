@@ -7,6 +7,25 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-j) — ✨ Efectivo: filtrar cancelados + editar importe admin; Recibos: sustituir folio cancelado
+
+#### 🐛 Bug — #0126 y otros recibos cancelados aparecían activos en Control de Efectivo
+- **Archivo:** `app/(dashboard)/efectivo/page.tsx`
+- **Descripción:** Al cancelar un recibo en Recibos de Concreto, el registro espejo en la colección `efectivo` (origenConcreto) seguía mostrándose activo. Corregido cargando `cancelado` desde `remisiones` y construyendo `cancelledRemisionIds`. Los recibos de efectivo con `origenConcreto && reciboConcreteId` que estén en ese set se omiten del filtro.
+- **Horas estimadas:** 0.5 hr
+
+#### ✨ Mejora — Editar importe en Control de Efectivo (solo Administrador) con historial
+- **Archivo:** `app/(dashboard)/efectivo/page.tsx`
+- **Descripción:** Agrega ícono de lápiz junto al importe en la tabla de Recibos Concreto, visible solo para usuarios con `role === "admin"`. Al hacer clic abre modal con campo nuevo importe, motivo y vista del historial previo de modificaciones. El historial se guarda como array `historialImporte` en el documento de efectivo. Se muestra "N mod." debajo del importe cuando hay modificaciones.
+- **Horas estimadas:** 1 hr
+
+#### ✨ Mejora — Sustituir folio cancelado en Recibos de Concreto (solo Administrador)
+- **Archivo:** `app/(dashboard)/ventas/recibos-concreto/page.tsx`
+- **Descripción:** En la lista de recibos, las filas CANCELADAS ahora muestran botón "Sustituir" (solo admin). Al hacer clic abre el formulario de nuevo recibo con el mismo folio/ID del cancelado. Al guardar, `persistReceipt` incluye `cancelado: false` para limpiar el flag en Firestore (merge), restaurando el folio como activo con los nuevos datos.
+- **Horas estimadas:** 0.5 hr
+
+---
+
 ### 2026-12-01 (sesión 01-i) — ✨ Caja Chica: archivar historial de distribuciones sin afectar saldos
 
 #### ✨ Mejora — Botón "Archivar historial" en Historial de distribuciones

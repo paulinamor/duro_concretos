@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   Calculator, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileSpreadsheet,
-  MessageCircle, Package, Plus, Printer, ReceiptText, Save, Search, Trash2, X,
+  MessageCircle, Package, Plus, Printer, ReceiptText, RotateCcw, Save, Search, Trash2, X,
 } from "lucide-react";
 import {
   calculateConcreteReceiptTotal, ConcreteReceipt, ConcreteProducto,
@@ -320,7 +320,7 @@ export default function RecibosConcretoPage() {
       precioPorM3: firstProd?.precioPorM3 ?? 0,
     };
     const { id: docId, ...saveData } = nextReceipt;
-    await upsertDocument(COLLECTIONS.remisiones, docId, { ...saveData, planta: receiptPlanta });
+    await upsertDocument(COLLECTIONS.remisiones, docId, { ...saveData, planta: receiptPlanta, cancelado: false });
     syncReceiptWithTrip(nextReceipt).catch((err) => console.error("syncTrip:", err));
 
     const progId = `recibo-${docId}`;
@@ -487,6 +487,27 @@ export default function RecibosConcretoPage() {
       setSolMotivo("");
       setSolModal({ action: "eliminar_recibo", receipt });
     }
+  }
+
+  function sustituirReciboCancelado(r: ConcreteReceipt) {
+    if (!canEditDirectly) {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "Solo administradores pueden sustituir un recibo cancelado." } }));
+      return;
+    }
+    const plantaTag = ((r as unknown as { planta?: string }).planta === "Pesquería") ? "Pesquería" : "Allende";
+    const baseReceipt = createReceipt([]);
+    setReceipt({
+      ...baseReceipt,
+      id: r.id,
+      receiptNumber: r.receiptNumber,
+      fecha: todayCST(),
+      viajeFolio: `VJ-2026-${r.receiptNumber}`,
+    });
+    setReceiptPlanta(plantaTag);
+    setIsLoadedReceipt(true);
+    setShowForm(true);
+    setAbonoReceiptId(null);
+    setAbonoMonto("");
   }
 
   function loadSavedReceipt(savedReceipt: ConcreteReceipt) {
@@ -721,6 +742,12 @@ export default function RecibosConcretoPage() {
                       <td className={`px-4 py-3 font-semibold whitespace-nowrap ${isCancelado ? "text-gray-600 line-through" : "text-white"}`}>{money(total)}</td>
                       <td className={`px-4 py-3 whitespace-nowrap ${isCancelado ? "text-gray-600" : "text-gray-300"}`}>{isCancelado ? "—" : money(resta)}</td>
                       <td className="px-4 py-3">
+                        {isCancelado && canEditDirectly && (
+                          <button type="button" onClick={() => sustituirReciboCancelado(savedReceipt)}
+                            className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-amber-400 border border-amber-500/30 hover:border-amber-500/60 hover:bg-amber-500/10 transition-colors cursor-pointer">
+                            <RotateCcw size={12} /> Sustituir
+                          </button>
+                        )}
                         {!isCancelado && (
                           <div className="flex items-center gap-1">
                             <button type="button" onClick={() => loadSavedReceipt(savedReceipt)}

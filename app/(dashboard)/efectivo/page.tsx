@@ -7,7 +7,7 @@ import {
   Trash2, X,
 } from "lucide-react";
 import { deleteDocument, getCollectionDocs, upsertDocument, COLLECTIONS } from "@/lib/db";
-import { filterByPlanta, withPlantaTag } from "@/lib/auth";
+import { filterByPlanta, getStoredSession, withPlantaTag } from "@/lib/auth";
 import { todayCST } from "@/lib/dateUtils";
 import AppSelect from "@/components/AppSelect";
 import KPICard from "@/components/KPICard";
@@ -35,6 +35,7 @@ interface Recibo {
   planta?: string;
   origenConcreto?: boolean;
   reciboConcreteId?: string;
+  historialImporte?: { fecha: string; oldImporte: number; newImporte: number; usuario: string; motivo: string }[];
 }
 
 interface FormState {
@@ -936,6 +937,10 @@ export default function EfectivoPage() {
   const [confirmDelete, setConfirmDelete] = useState<Recibo | undefined>();
   const [printingRecibo, setPrintingRecibo] = useState<Recibo | undefined>();
   const [salidaFormOpen, setSalidaFormOpen] = useState(false);
+  const session = useMemo(() => getStoredSession(), []);
+  const isAdmin = session?.role === "admin";
+  const [cancelledRemisionIds, setCancelledRemisionIds] = useState<Set<string>>(new Set());
+  const [editingImporte, setEditingImporte] = useState<{ recibo: Recibo; nuevo: string; motivo: string } | null>(null);
 
   useEffect(() => {
     if (!loading) { setLoadingLong(false); return; }
@@ -948,15 +953,20 @@ export default function EfectivoPage() {
       getCollectionDocs<Recibo>(COLLECTIONS.efectivo),
       getCollectionDocs<Cliente>(COLLECTIONS.clientes),
       getCollectionDocs<{ cliente?: string }>(COLLECTIONS.programaciones),
-      getCollectionDocs<{ id: string; anticipo?: number }>(COLLECTIONS.remisiones),
+      getCollectionDocs<{ id: string; anticipo?: number; cancelado?: boolean }>(COLLECTIONS.remisiones),
     ]).then(([docs, clientes, progs, remisiones]) => {
       setRecibos(filterByPlanta(docs).sort((a, b) => b.folio - a.folio));
       // Mapa id → anticipo para cruzar con registros origenConcreto
       const aMap = new Map<string, number>();
+      const cancelledSet = new Set<string>();
       for (const r of remisiones) {
-        if (r.id) aMap.set(r.id, r.anticipo ?? 0);
+        if (r.id) {
+          aMap.set(r.id, r.anticipo ?? 0);
+          if (r.cancelado) cancelledSet.add(r.id);
+        }
       }
       setRemisionAnticipo(aMap);
+      setCancelledRemisionIds(cancelledSet);
       const fromClientes = clientes.flatMap((c) => [c.razonSocial, c.nombreComercial].filter(Boolean));
       const fromProgs = progs.map((p) => p.cliente).filter(Boolean) as string[];
       setClientesList(Array.from(new Set([...fromClientes, ...fromProgs])).sort());
@@ -972,6 +982,7 @@ export default function EfectivoPage() {
 
   const filtered = useMemo(() => {
     return recibos.filter((r) => {
+      if (r.origenConcreto && r.reciboConcreteId && cancelledRemisionIds.has(r.reciboConcreteId)) return false;
       const q = search.toLowerCase();
       const matchSearch = !q || String(r.folio).includes(q) || r.cliente.toLowerCase().includes(q) ||
         r.direccionObra.toLowerCase().includes(q) || r.resistencia.toLowerCase().includes(q) || r.tipoDeTiro.toLowerCase().includes(q);
@@ -979,7 +990,7 @@ export default function EfectivoPage() {
       const matchPeriodo = filtroPeriodo === "todo" || inMonth(r.fecha, mes);
       return matchSearch && matchEntregado && matchPeriodo;
     });
-  }, [recibos, search, filterEntregado, filtroPeriodo, mes]);
+  }, [recibos, search, filterEntregado, filtroPeriodo, mes, cancelledRemisionIds]);
 
   // Para registros de concreto: anticipo real desde remisiones (fuente autoritativa); para manuales: importe completo
   const totalImporte = useMemo(() => filtered.reduce((s, r) => {
@@ -1049,6 +1060,26 @@ export default function EfectivoPage() {
 
   function openNew() { setEditing(undefined); setShowForm(true); }
   function openEdit(r: Recibo) { setEditing(r); setShowForm(true); }
+
+  async function handleSaveImporte() {
+    if (!editingImporte) return;
+    const { recibo, nuevo, motivo } = editingImporte;
+    const nuevoNum = parseFloat(nuevo.replace(/,/g, ""));
+    if (isNaN(nuevoNum) || nuevoNum < 0) return;
+    const entry = {
+      fecha: todayISO(),
+      oldImporte: recibo.importe ?? 0,
+      newImporte: nuevoNum,
+      usuario: session?.name || session?.email || "Admin",
+      motivo: motivo.trim() || "Sin motivo",
+    };
+    const historial = [...(recibo.historialImporte ?? []), entry];
+    const { id: _id, ...data } = { ...recibo, importe: nuevoNum, historialImporte: historial };
+    await upsertDocument(COLLECTIONS.efectivo, recibo.id!, withPlantaTag(data));
+    setRecibos((prev) => prev.map((r) => r.id === recibo.id ? { ...r, importe: nuevoNum, historialImporte: historial } : r));
+    setEditingImporte(null);
+    window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Importe actualizado." } }));
+  }
 
   function exportRecibosXLSX() {
     const XLSX = require("xlsx");
@@ -1195,7 +1226,20 @@ export default function EfectivoPage() {
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/20">Sin vínculo</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 font-semibold text-white whitespace-nowrap">{currency(r.importe)}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1">
+                            <span className="font-semibold text-white">{currency(r.importe)}</span>
+                            {isAdmin && (
+                              <button onClick={() => setEditingImporte({ recibo: r, nuevo: String(r.importe ?? 0), motivo: "" })}
+                                className="p-1 rounded text-gray-600 hover:text-amber-400 hover:bg-amber-500/10 transition-colors" title="Editar importe (admin)">
+                                <Pencil size={10} />
+                              </button>
+                            )}
+                          </div>
+                          {r.historialImporte && r.historialImporte.length > 0 && (
+                            <span className="text-[9px] text-amber-400">{r.historialImporte.length} mod.</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3 text-gray-300">{r.metros != null ? `${r.metros} m³` : "—"}</td>
                         <td className="px-4 py-3 text-gray-300">{r.precio != null ? currency(r.precio) : "—"}</td>
                         <td className="px-4 py-3 text-gray-400">{r.cemento || "—"}</td>
@@ -1230,6 +1274,52 @@ export default function EfectivoPage() {
           </div>
 
           <FormDrawer open={showForm} onClose={() => setShowForm(false)} onSave={handleSave} initial={editing} nextFolio={nextFolio} clientesList={clientesList} />
+
+          {editingImporte && (
+            <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+              <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setEditingImporte(null)} />
+              <div className="relative bg-[#242424] border border-[#3A3A3A] rounded-xl shadow-2xl w-full max-w-sm p-6">
+                <h3 className="text-base font-semibold text-white mb-1">Editar importe</h3>
+                <p className="text-xs text-gray-500 mb-4">Folio #{String(editingImporte.recibo.folio).padStart(4, "0")} · {editingImporte.recibo.cliente || "—"}</p>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1.5">Nuevo importe $</label>
+                    <input type="number" step="0.01" min="0" value={editingImporte.nuevo}
+                      onChange={(e) => setEditingImporte((p) => p ? { ...p, nuevo: e.target.value } : p)}
+                      className="w-full bg-[#1A1A1A] border border-[#3A3A3A] rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-[#CC2229]/60 focus:ring-1 focus:ring-[#CC2229]/20"
+                      onWheel={(e) => e.currentTarget.blur()} autoFocus />
+                    <p className="text-xs text-gray-600 mt-1">Actual: {currency(editingImporte.recibo.importe)}</p>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1.5">Motivo</label>
+                    <input type="text" placeholder="Razón del ajuste…" value={editingImporte.motivo}
+                      onChange={(e) => setEditingImporte((p) => p ? { ...p, motivo: e.target.value } : p)}
+                      className="w-full bg-[#1A1A1A] border border-[#3A3A3A] rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-[#CC2229]/60 focus:ring-1 focus:ring-[#CC2229]/20" />
+                  </div>
+                  {editingImporte.recibo.historialImporte && editingImporte.recibo.historialImporte.length > 0 && (
+                    <div className="rounded-lg border border-[#3A3A3A] overflow-hidden">
+                      <p className="text-[9px] font-bold uppercase tracking-widest text-gray-500 px-3 py-2 bg-[#1A1A1A]">Historial de modificaciones</p>
+                      <div className="divide-y divide-[#3A3A3A] max-h-32 overflow-y-auto">
+                        {[...editingImporte.recibo.historialImporte].reverse().map((h, i) => (
+                          <div key={i} className="px-3 py-2">
+                            <p className="text-xs text-gray-300">{currency(h.oldImporte)} → {currency(h.newImporte)}</p>
+                            <p className="text-[10px] text-gray-500">{h.fecha} · {h.usuario} · {h.motivo}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="flex justify-end gap-3 mt-5">
+                  <button onClick={() => setEditingImporte(null)} className="px-4 py-2 text-sm text-gray-300 border border-[#3A3A3A] rounded-xl hover:bg-white/5 transition-colors cursor-pointer">Cancelar</button>
+                  <button onClick={handleSaveImporte} disabled={!editingImporte.nuevo}
+                    className="px-4 py-2 text-sm font-semibold text-white bg-[#CC2229] hover:bg-[#B01E24] rounded-xl transition-colors cursor-pointer disabled:opacity-60">
+                    Guardar cambio
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {printingRecibo && <PrintReciboConcreto recibo={printingRecibo} onClose={() => setPrintingRecibo(undefined)} />}
 
