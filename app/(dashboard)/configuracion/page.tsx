@@ -401,6 +401,11 @@ export default function ConfiguracionPage() {
         const clienteId = `CL-${Date.now()}`;
         await upsertDocument(COLLECTIONS.clientes, clienteId, sol.clienteData as Record<string, unknown>);
       }
+      if (sol.tipo === "eliminar_recibo" && sol.reciboId) {
+        await deleteDocument(COLLECTIONS.remisiones, sol.reciboId, `Recibo eliminado por autorización: ${sol.reciboId}`);
+        deleteDocument(COLLECTIONS.programaciones, `recibo-${sol.reciboId}`, `Programación de recibo eliminada: recibo-${sol.reciboId}`).catch(() => {});
+      }
+      // "editar_recibo": no acción automática — el admin edita directamente desde el módulo
       await upsertDocument(COLLECTIONS.solicitudesAutorizacion, sol.id, {
         ...sol,
         status: "aprobada",
@@ -418,6 +423,10 @@ export default function ConfiguracionPage() {
         showToast("success", "Aprobada", `Cliente "${nombre}" registrado correctamente.`);
       } else if (sol.tipo === "editar_pago") {
         showToast("success", "Aprobada", `Edición de pago aplicada.`);
+      } else if (sol.tipo === "eliminar_recibo") {
+        showToast("success", "Aprobada", `Recibo ${sol.reciboFolio ?? sol.reciboId} eliminado correctamente.`);
+      } else if (sol.tipo === "editar_recibo") {
+        showToast("success", "Aprobada", `Solicitud de edición aprobada. El recibo ${sol.reciboFolio ?? sol.reciboId} ya puede ser editado.`);
       } else {
         showToast("success", "Aprobada", `Edición de inventario aplicada.`);
       }
@@ -673,6 +682,16 @@ export default function ConfiguracionPage() {
                           <>
                             <p className="text-sm font-semibold text-white">Nuevo cliente · {(sol.clienteData?.razonSocial as string) ?? "—"}</p>
                             <p className="text-xs text-gray-500">RFC: {(sol.clienteData?.rfc as string) ?? "—"} · {(sol.clienteData?.tipoCliente as string) ?? "—"}</p>
+                          </>
+                        ) : sol.tipo === "eliminar_recibo" ? (
+                          <>
+                            <p className="text-sm font-semibold text-white">Eliminar recibo {sol.reciboFolio}</p>
+                            <p className="text-xs text-gray-500">{sol.cliente} · {sol.dia}</p>
+                          </>
+                        ) : sol.tipo === "editar_recibo" ? (
+                          <>
+                            <p className="text-sm font-semibold text-white">Editar recibo {sol.reciboFolio}</p>
+                            <p className="text-xs text-gray-500">{sol.cliente} · {sol.dia}</p>
                           </>
                         ) : sol.tipo === "editar_pago" ? (
                           <>

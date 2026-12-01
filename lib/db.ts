@@ -99,12 +99,15 @@ export interface UserProfile {
 // Solicitudes de autorización para acciones sensibles
 export interface SolicitudAutorizacion {
   id?: string;
-  tipo: "eliminar_programacion" | "editar_inventario" | "nuevo_cliente" | "editar_pago" | "eliminar_pago" | "cambio_planta_programacion";
+  tipo: "eliminar_programacion" | "editar_inventario" | "nuevo_cliente" | "editar_pago" | "eliminar_pago" | "cambio_planta_programacion" | "eliminar_recibo" | "editar_recibo";
   // eliminar_programacion / cambio_planta_programacion
   programacionId?: string;
   folio?: string;
   dia?: string;
   cliente?: string;
+  // eliminar_recibo / editar_recibo
+  reciboId?: string;
+  reciboFolio?: string;
   // cambio_planta_programacion
   plantaOrigen?: string;
   plantaDestino?: string;

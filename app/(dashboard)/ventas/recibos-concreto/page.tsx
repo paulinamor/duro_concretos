@@ -13,8 +13,10 @@ import {
   makeProducto, makeExtraLibre, migrateReceipt, syncReceiptWithTrip,
 } from "@/lib/concreteReceipts";
 import { upsertDocument, deleteDocument, COLLECTIONS, getCollectionDocs } from "@/lib/db";
-import { getActivePlanta, getCapturePlanta } from "@/lib/auth";
+import type { SolicitudAutorizacion } from "@/lib/db";
+import { getActivePlanta, getCapturePlanta, getStoredSession } from "@/lib/auth";
 import type { Planta } from "@/lib/auth";
+import { notificarAutorizadores } from "@/lib/notificaciones";
 import { useConfirmDelete } from "@/lib/delete-context";
 import { todayCST } from "@/lib/dateUtils";
 import { useCollectionWithLoading, useCollectionRawWithLoading } from "@/lib/useCollection";
@@ -107,6 +109,14 @@ export default function RecibosConcretoPage() {
   const [showPrintDialog, setShowPrintDialog] = useState(false);
   // null = imprimir desde el formulario activo; ConcreteReceipt = imprimir un guardado de la tabla
   const pendingPrintReceipt = useRef<ConcreteReceipt | null>(null);
+
+  // ── Autorización de edición/eliminación ─────────────────────────────────────
+  type SolAction = "editar_recibo" | "eliminar_recibo";
+  const [solModal, setSolModal] = useState<{ action: SolAction; receipt: ConcreteReceipt } | null>(null);
+  const [solMotivo, setSolMotivo] = useState("");
+  const [solSaving, setSolSaving] = useState(false);
+  const session = useMemo(() => getStoredSession(), []);
+  const canEditDirectly = session?.role === "admin" || session?.canAuthorize;
 
   const nextReceiptNum = useMemo(
     () => getNextReceiptNumber(allRemisionesGlobal.filter((r) => r.receiptNumber != null)),
@@ -465,19 +475,67 @@ export default function RecibosConcretoPage() {
     window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Recibo eliminado." } }));
   }
 
-  function requestDeleteReceipt(id: string, folio?: string) {
-    confirmDelete({
-      title: `Eliminar recibo ${folio ?? id}`,
-      description: "Se eliminarán permanentemente el recibo y su registro en programación.",
-      onConfirm: () => deleteReceipt(id),
-    });
+  function requestDeleteReceipt(id: string, folio?: string, receipt?: ConcreteReceipt) {
+    if (canEditDirectly) {
+      confirmDelete({
+        title: `Eliminar recibo ${folio ?? id}`,
+        description: "Se eliminarán permanentemente el recibo y su registro en programación.",
+        onConfirm: () => deleteReceipt(id),
+      });
+    } else if (receipt) {
+      setSolMotivo("");
+      setSolModal({ action: "eliminar_recibo", receipt });
+    }
   }
 
   function loadSavedReceipt(savedReceipt: ConcreteReceipt) {
-    setReceipt(migrateReceipt({ ...savedReceipt }));
-    setReceiptPlanta(((savedReceipt as unknown as { planta?: string }).planta === "Pesquería") ? "Pesquería" : "Allende");
-    setIsLoadedReceipt(true);
-    setShowForm(true);
+    if (canEditDirectly) {
+      setReceipt(migrateReceipt({ ...savedReceipt }));
+      setReceiptPlanta(((savedReceipt as unknown as { planta?: string }).planta === "Pesquería") ? "Pesquería" : "Allende");
+      setIsLoadedReceipt(true);
+      setShowForm(true);
+    } else {
+      setSolMotivo("");
+      setSolModal({ action: "editar_recibo", receipt: savedReceipt });
+    }
+  }
+
+  async function enviarSolicitud() {
+    if (!solModal || !solMotivo.trim()) return;
+    setSolSaving(true);
+    try {
+      const { action, receipt: r } = solModal;
+      const folio = `#${String(r.receiptNumber).padStart(4, "0")}`;
+      const solId = `sol-rec-${Date.now()}`;
+      const sol: Omit<SolicitudAutorizacion, "id"> = {
+        tipo: action,
+        reciboId: r.id,
+        reciboFolio: folio,
+        cliente: r.cliente,
+        dia: r.fecha,
+        motivo: solMotivo.trim(),
+        solicitanteNombre: session?.name ?? "—",
+        solicitanteEmail: session?.email ?? "—",
+        status: "pendiente",
+        creadoEn: new Date().toISOString(),
+        planta: (r as unknown as { planta?: string }).planta ?? undefined,
+      };
+      await upsertDocument(COLLECTIONS.solicitudesAutorizacion, solId, sol as Record<string, unknown>);
+      void notificarAutorizadores({
+        solicitudId: solId,
+        titulo: action === "eliminar_recibo" ? `Solicitud: eliminar recibo ${folio}` : `Solicitud: editar recibo ${folio}`,
+        detalle: `${session?.name ?? session?.email ?? "Un usuario"} solicita ${action === "eliminar_recibo" ? "eliminar" : "editar"} el recibo ${folio} de ${r.cliente}. Motivo: ${solMotivo.trim()}`,
+        planta: (r as unknown as { planta?: string }).planta ?? undefined,
+      });
+      setSolModal(null);
+      window.dispatchEvent(new CustomEvent("duro:toast", {
+        detail: { type: "success", title: "Solicitud enviada", message: `Se notificó a los autorizadores. Recibo ${folio} en espera de aprobación.` },
+      }));
+    } catch {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "No se pudo enviar la solicitud." } }));
+    } finally {
+      setSolSaving(false);
+    }
   }
 
   function printSavedReceipt(savedReceipt: ConcreteReceipt) {
@@ -654,7 +712,7 @@ export default function RecibosConcretoPage() {
                         <div className="flex items-center gap-1">
                           <button type="button" onClick={() => loadSavedReceipt(savedReceipt)}
                             className="rounded-lg px-3 py-1.5 text-xs font-medium text-gray-300 border border-[#3A3A3A] hover:border-[#CC2229]/60 hover:text-white transition-colors cursor-pointer">
-                            Editar
+                            {canEditDirectly ? "Editar" : "Solicitar edición"}
                           </button>
                           <button type="button" onClick={() => printSavedReceipt(savedReceipt)}
                             className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-white transition-colors cursor-pointer" aria-label="Imprimir">
@@ -664,8 +722,8 @@ export default function RecibosConcretoPage() {
                             className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-green-400 transition-colors cursor-pointer" aria-label="WhatsApp PDF">
                             <MessageCircle size={14} />
                           </button>
-                          <button type="button" onClick={() => requestDeleteReceipt(savedReceipt.id, `#${String(savedReceipt.receiptNumber).padStart(4, "0")}`)}
-                            className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-[#CC2229] transition-colors cursor-pointer" aria-label="Eliminar">
+                          <button type="button" onClick={() => requestDeleteReceipt(savedReceipt.id, `#${String(savedReceipt.receiptNumber).padStart(4, "0")}`, savedReceipt)}
+                            className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-[#CC2229] transition-colors cursor-pointer" aria-label={canEditDirectly ? "Eliminar" : "Solicitar eliminación"}>
                             <Trash2 size={14} />
                           </button>
                         </div>
@@ -1564,7 +1622,61 @@ export default function RecibosConcretoPage() {
         );
       })()}
 
-      {/* ── Delete confirm modal ──────────────────────────────────────────── */}
+      {/* ── Solicitud de autorización (editar / eliminar recibo) ───────────── */}
+      {solModal && (
+        <div className="fixed inset-0 z-[300] flex items-center justify-center"
+          onClick={() => { if (!solSaving) setSolModal(null); }}>
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+              <div>
+                <p className="font-semibold text-gray-900 text-sm">
+                  {solModal.action === "eliminar_recibo" ? "Solicitar eliminación" : "Solicitar permiso de edición"}
+                </p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Recibo {solModal.receipt.receiptNumber ? `#${String(solModal.receipt.receiptNumber).padStart(4, "0")}` : solModal.receipt.id} · {solModal.receipt.cliente}
+                </p>
+              </div>
+              <button type="button" onClick={() => setSolModal(null)} disabled={solSaving}
+                className="text-gray-400 hover:text-gray-700 transition-colors cursor-pointer disabled:opacity-40">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3">
+              <div className={`flex gap-2 items-start rounded-xl px-3 py-2.5 text-xs ${
+                solModal.action === "eliminar_recibo" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"
+              }`}>
+                <span className="font-semibold mt-0.5">⚠</span>
+                <span>{solModal.action === "eliminar_recibo"
+                  ? "Esta acción requiere autorización. Un administrador recibirá tu solicitud y, si la aprueba, el recibo será eliminado."
+                  : "La edición de recibos requiere autorización. Describe el motivo y un administrador habilitará el cambio."
+                }</span>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Motivo <span className="text-[#CC2229]">*</span>
+                </label>
+                <textarea rows={3} value={solMotivo} onChange={(e) => setSolMotivo(e.target.value)}
+                  placeholder="Describe el motivo de tu solicitud…"
+                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:border-[#CC2229] resize-none" />
+              </div>
+            </div>
+            <div className="flex gap-2 px-5 pb-5">
+              <button type="button" onClick={() => setSolModal(null)} disabled={solSaving}
+                className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-40">
+                Cancelar
+              </button>
+              <button type="button" onClick={enviarSolicitud} disabled={solSaving || !solMotivo.trim()}
+                className={`flex-1 rounded-xl py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40 ${
+                  solModal.action === "eliminar_recibo" ? "bg-red-600 hover:bg-red-700" : "bg-[#CC2229] hover:bg-[#B01E24]"
+                }`}>
+                {solSaving ? "Enviando…" : "Enviar solicitud"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

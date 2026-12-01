@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-e) — ✨ Autorización requerida para editar/eliminar recibos de concreto
+
+#### ✨ Mejora — Control de acceso en recibos de concreto
+- **Archivos:** `lib/db.ts`, `app/(dashboard)/ventas/recibos-concreto/page.tsx`, `app/(dashboard)/configuracion/page.tsx`
+- **Descripción:** Operadores ya no pueden editar ni eliminar recibos directamente. Al hacer clic en "Editar" o en el icono de papelera, se abre un modal que solicita el motivo y crea una `solicitudAutorizacion` (`tipo: editar_recibo` o `eliminar_recibo`). Se notifica a los autorizadores. En Configuración > Autorizaciones, el admin aprueba/rechaza: si aprueba `eliminar_recibo`, el recibo y su programación se borran automáticamente; si aprueba `editar_recibo`, el admin edita directamente. Admins y `canAuthorize=true` conservan acceso directo. Dos nuevos tipos agregados al union de `SolicitudAutorizacion`.
+- **Horas estimadas:** 1.5 hr
+
+---
+
 ### 2026-12-01 (sesión 01-d) — ✨ Precio M³ vacíos en programación de ventas
 
 #### ✨ Mejora — Campo "Precio M³ vacíos" en drawer de Nuevo/Editar Pedido
