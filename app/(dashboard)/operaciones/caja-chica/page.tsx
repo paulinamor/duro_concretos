@@ -59,6 +59,7 @@ interface SalidaCaja {
   concepto: string;
   autorizadoPor: string;
   creadoEn: string;
+  archivado?: boolean;
 }
 
 type EstadoGasto = "Revision" | "Aprobado" | "Rechazado";
@@ -413,8 +414,8 @@ export default function CajaChicaPage() {
 
   const cajaActual        = cajasConfig.find(c => c.id === vistaActiva);
   const cajaGastos        = useMemo(() => gastos.filter(g => g.cajaId === vistaActiva), [gastos, vistaActiva]);
-  const cajaDistribuciones = useMemo(() => distribuciones.filter(d => d.cajaId === vistaActiva), [distribuciones, vistaActiva]);
-  const cajaSalidas       = useMemo(() => salidasCaja.filter(s => s.cajaId === vistaActiva), [salidasCaja, vistaActiva]);
+  const cajaDistribuciones = useMemo(() => distribuciones.filter(d => d.cajaId === vistaActiva && !d.archivado), [distribuciones, vistaActiva]);
+  const cajaSalidas       = useMemo(() => salidasCaja.filter(s => s.cajaId === vistaActiva && !s.archivado), [salidasCaja, vistaActiva]);
   const totalRecibidoCaja = cajaDistribuciones.reduce((s, d) => s + d.monto, 0);
   const totalGastadoCaja  = cajaGastos.filter(g => g.estado === "Aprobado").reduce((s, g) => s + g.monto, 0);
   const totalSalidasCaja  = cajaSalidas.reduce((s, x) => s + x.monto, 0);
@@ -656,6 +657,28 @@ export default function CajaChicaPage() {
     window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Movimiento actualizado." } }));
   }
 
+  async function handleReiniciarContadores() {
+    if (!cajaActual) return;
+    if (!confirm(`¿Reiniciar los contadores de "${cajaActual.nombre}" a $0? Los gastos y el historial del principal no cambian.`)) return;
+    const dists = distribuciones.filter(d => d.cajaId === cajaActual.id && !d.archivado);
+    const sals  = salidasCaja.filter(s => s.cajaId === cajaActual.id && !s.archivado);
+    if (dists.length === 0 && sals.length === 0) {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "info", message: "Los contadores ya están en $0." } }));
+      return;
+    }
+    try {
+      await Promise.all([
+        ...dists.map(d => upsertDocument(COLLECTIONS.cajasDistribuciones, d.id, { archivado: true })),
+        ...sals.map(s => upsertDocument(COLLECTIONS.cajasSalidas, s.id, { archivado: true })),
+      ]);
+      setDistribuciones(prev => prev.map(d => dists.some(x => x.id === d.id) ? { ...d, archivado: true } : d));
+      setSalidasCaja(prev => prev.map(s => sals.some(x => x.id === s.id) ? { ...s, archivado: true } : s));
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: `Contadores de "${cajaActual.nombre}" reiniciados a $0.` } }));
+    } catch {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "Error al reiniciar. Intenta de nuevo." } }));
+    }
+  }
+
   async function handleArchivarHistorial(restaurar = false) {
     const targets = distribuciones.filter(d => restaurar ? d.archivado : !d.archivado);
     if (targets.length === 0) return;
@@ -868,9 +891,9 @@ export default function CajaChicaPage() {
         </button>}
 
         {cajasConfig.map(c => {
-          const rec  = distribuciones.filter(d => d.cajaId === c.id).reduce((s, d) => s + d.monto, 0);
+          const rec  = distribuciones.filter(d => d.cajaId === c.id && !d.archivado).reduce((s, d) => s + d.monto, 0);
           const gas  = gastos.filter(g => g.cajaId === c.id && g.estado === "Aprobado").reduce((s, g) => s + g.monto, 0);
-          const outs = salidasCaja.filter(s => s.cajaId === c.id).reduce((s, x) => s + x.monto, 0);
+          const outs = salidasCaja.filter(s => s.cajaId === c.id && !s.archivado).reduce((s, x) => s + x.monto, 0);
           const sal  = rec - gas - outs;
           const pend = gastos.filter(g => g.cajaId === c.id && g.estado === "Revision").length;
           return (
@@ -1134,9 +1157,9 @@ export default function CajaChicaPage() {
                   </thead>
                   <tbody className="divide-y divide-[#3A3A3A]">
                     {cajasConfig.map(c => {
-                      const recibido  = distribuciones.filter(d => d.cajaId === c.id).reduce((s, d) => s + d.monto, 0);
+                      const recibido  = distribuciones.filter(d => d.cajaId === c.id && !d.archivado).reduce((s, d) => s + d.monto, 0);
                       const gastado   = gastos.filter(g => g.cajaId === c.id && g.estado === "Aprobado").reduce((s, g) => s + g.monto, 0);
-                      const salidas   = salidasCaja.filter(s => s.cajaId === c.id).reduce((s, x) => s + x.monto, 0);
+                      const salidas   = salidasCaja.filter(s => s.cajaId === c.id && !s.archivado).reduce((s, x) => s + x.monto, 0);
                       const revision  = gastos.filter(g => g.cajaId === c.id && g.estado === "Revision").length;
                       const saldo     = recibido - gastado - salidas;
                       return (
@@ -1830,6 +1853,12 @@ export default function CajaChicaPage() {
               className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-gray-200 hover:border-gray-300 text-gray-700 hover:text-gray-900 text-sm text-left transition-colors">
               <Edit2 size={16} className="text-gray-400" />
               Editar nombre, planta y responsable
+            </button>
+            <button onClick={() => { setShowSettings(false); void handleReiniciarContadores(); }}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-orange-200 hover:border-orange-300 text-orange-600 hover:text-orange-700 text-sm text-left transition-colors">
+              <RotateCcw size={16} />
+              Reiniciar contadores a $0
+              <span className="ml-auto text-xs text-orange-400">Recibido · Transferido / Dev.</span>
             </button>
             <button onClick={() => { setShowSettings(false); void handleEliminarCaja(cajaActual); }}
               className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-red-200 hover:border-red-300 text-red-600 hover:text-red-700 text-sm text-left transition-colors">
