@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-f) — ✨ Soft delete de recibos: cancelado con folio visible
+
+#### ✨ Mejora — Recibos cancelados conservan folio en la lista
+- **Archivos:** `lib/concreteReceipts.ts`, `app/(dashboard)/ventas/recibos-concreto/page.tsx`, `app/(dashboard)/configuracion/page.tsx`
+- **Descripción:** En vez de eliminar físicamente el documento, se marca `cancelado: true` en Firestore. El folio sigue apareciendo en la tabla con badge rojo "Cancelado", texto atenuado y tachado (precio, m³), sin botones de acción. Los KPIs (total facturado, pendiente cobro, m³) usan solo `activeReceipts` (sin cancelados). `pendingReceipts` (abono a saldo) también excluye cancelados. La entrada en `programaciones` sí se borra para que no afecte cobros. El mismo comportamiento aplica cuando admin aprueba una solicitud `eliminar_recibo` desde Configuración.
+- **Horas estimadas:** 0.75 hr
+
+---
+
 ### 2026-12-01 (sesión 01-e) — ✨ Autorización requerida para editar/eliminar recibos de concreto
 
 #### ✨ Mejora — Control de acceso en recibos de concreto

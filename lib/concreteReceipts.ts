@@ -78,6 +78,7 @@ export interface ConcreteReceipt {
   viajeFolio?: string;
   planta?: string;
   enviarACobros?: boolean;
+  cancelado?: boolean;
 
   // ── Legacy fields (optional, kept for backward compat) ──────────────────
   m3?: number;

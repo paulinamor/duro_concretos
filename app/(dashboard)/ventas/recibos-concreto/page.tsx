@@ -77,6 +77,7 @@ function parseNum(s: string): number { return parseFloat(s) || 0; }
 export default function RecibosConcretoPage() {
   const { data: allRemisiones, loading } = useCollectionWithLoading<ConcreteReceipt>(COLLECTIONS.remisiones);
   const savedReceipts = useMemo(() => allRemisiones.filter((r) => r.receiptNumber != null), [allRemisiones]);
+  const activeReceipts = useMemo(() => savedReceipts.filter((r) => !r.cancelado), [savedReceipts]);
   const { data: allRemisionesGlobal } = useCollectionRawWithLoading<ConcreteReceipt>(COLLECTIONS.remisiones);
 
   const [plantaFilter, setPlantaFilter] = useState<Planta>(() => getActivePlanta());
@@ -124,14 +125,14 @@ export default function RecibosConcretoPage() {
   );
   const effectiveReceiptNumber = isLoadedReceipt ? receipt.receiptNumber : nextReceiptNum;
 
-  const totalM3KPI   = useMemo(() => savedReceipts.reduce((s, r) => s + getTotalM3(r), 0), [savedReceipts]);
-  const totalFacturado = useMemo(() => savedReceipts.reduce((s, r) => s + calculateConcreteReceiptTotal(r).total, 0), [savedReceipts]);
-  const totalPendiente = useMemo(() => savedReceipts.reduce((s, r) => s + calculateConcreteReceiptTotal(r).resta, 0), [savedReceipts]);
+  const totalM3KPI   = useMemo(() => activeReceipts.reduce((s, r) => s + getTotalM3(r), 0), [activeReceipts]);
+  const totalFacturado = useMemo(() => activeReceipts.reduce((s, r) => s + calculateConcreteReceiptTotal(r).total, 0), [activeReceipts]);
+  const totalPendiente = useMemo(() => activeReceipts.reduce((s, r) => s + calculateConcreteReceiptTotal(r).resta, 0), [activeReceipts]);
 
   const pendingReceipts = useMemo(() => {
     if (!receipt.cliente) return [];
     const clienteNorm = normCl(receipt.cliente);
-    return savedReceipts.filter((r) => {
+    return activeReceipts.filter((r) => {
       if (normCl(r.cliente) !== clienteNorm) return false;
       if (isLoadedReceipt && r.id === receipt.id) return false;
       return calculateConcreteReceiptTotal(r).resta > 0;
@@ -470,9 +471,9 @@ export default function RecibosConcretoPage() {
   }
 
   async function deleteReceipt(id: string) {
-    await deleteDocument(COLLECTIONS.remisiones, id, `Recibo eliminado: ${id}`);
-    deleteDocument(COLLECTIONS.programaciones, `recibo-${id}`, `Programación de recibo eliminada: recibo-${id}`).catch(() => {});
-    window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Recibo eliminado." } }));
+    await upsertDocument(COLLECTIONS.remisiones, id, { cancelado: true });
+    deleteDocument(COLLECTIONS.programaciones, `recibo-${id}`, `Programación de recibo cancelada: recibo-${id}`).catch(() => {});
+    window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Recibo cancelado. Aparece como CANCELADO en la lista." } }));
   }
 
   function requestDeleteReceipt(id: string, folio?: string, receipt?: ConcreteReceipt) {
@@ -489,6 +490,10 @@ export default function RecibosConcretoPage() {
   }
 
   function loadSavedReceipt(savedReceipt: ConcreteReceipt) {
+    if (savedReceipt.cancelado) {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "Este recibo está cancelado y no puede editarse." } }));
+      return;
+    }
     if (canEditDirectly) {
       setReceipt(migrateReceipt({ ...savedReceipt }));
       setReceiptPlanta(((savedReceipt as unknown as { planta?: string }).planta === "Pesquería") ? "Pesquería" : "Allende");
@@ -684,12 +689,19 @@ export default function RecibosConcretoPage() {
               <tbody className="divide-y divide-[#3A3A3A]">
                 {paginatedReceipts.map((savedReceipt) => {
                   const { total, resta } = getTicketAmounts(savedReceipt);
+                  const isCancelado = !!savedReceipt.cancelado;
                   return (
-                    <tr key={savedReceipt.id} className="hover:bg-white/5 transition-colors">
+                    <tr key={savedReceipt.id} className={`transition-colors ${isCancelado ? "opacity-50" : "hover:bg-white/5"}`}>
                       <td className="px-4 py-3">
                         <div className="flex flex-col gap-0.5">
-                          <span className="font-mono text-xs font-semibold text-[#CC2229]">#{String(savedReceipt.receiptNumber).padStart(4, "0")}</span>
-                          {plantaFilter === "Todas" && (
+                          <span className={`font-mono text-xs font-semibold ${isCancelado ? "text-gray-500 line-through" : "text-[#CC2229]"}`}>
+                            #{String(savedReceipt.receiptNumber).padStart(4, "0")}
+                          </span>
+                          {isCancelado ? (
+                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full w-fit bg-red-500/15 text-red-400">
+                              Cancelado
+                            </span>
+                          ) : plantaFilter === "Todas" && (
                             <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full w-fit ${
                               (savedReceipt as unknown as { planta?: string }).planta === "Pesquería"
                                 ? "bg-emerald-500/15 text-emerald-400"
@@ -703,30 +715,32 @@ export default function RecibosConcretoPage() {
                       <td className="px-4 py-3 text-xs text-gray-400 whitespace-nowrap">
                         {savedReceipt.fecha ? new Date(savedReceipt.fecha + "T12:00:00").toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
                       </td>
-                      <td className="px-4 py-3 font-medium text-white max-w-[160px] truncate">{savedReceipt.cliente || "—"}</td>
-                      <td className="px-4 py-3 text-gray-400 max-w-[160px] truncate" title={savedReceipt.direccionObra}>{savedReceipt.direccionObra || "—"}</td>
-                      <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{getTotalM3(savedReceipt)} m³</td>
-                      <td className="px-4 py-3 font-semibold text-white whitespace-nowrap">{money(total)}</td>
-                      <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{money(resta)}</td>
+                      <td className={`px-4 py-3 font-medium max-w-[160px] truncate ${isCancelado ? "text-gray-500" : "text-white"}`}>{savedReceipt.cliente || "—"}</td>
+                      <td className="px-4 py-3 text-gray-500 max-w-[160px] truncate" title={savedReceipt.direccionObra}>{savedReceipt.direccionObra || "—"}</td>
+                      <td className={`px-4 py-3 whitespace-nowrap ${isCancelado ? "text-gray-600 line-through" : "text-gray-300"}`}>{getTotalM3(savedReceipt)} m³</td>
+                      <td className={`px-4 py-3 font-semibold whitespace-nowrap ${isCancelado ? "text-gray-600 line-through" : "text-white"}`}>{money(total)}</td>
+                      <td className={`px-4 py-3 whitespace-nowrap ${isCancelado ? "text-gray-600" : "text-gray-300"}`}>{isCancelado ? "—" : money(resta)}</td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-1">
-                          <button type="button" onClick={() => loadSavedReceipt(savedReceipt)}
-                            className="rounded-lg px-3 py-1.5 text-xs font-medium text-gray-300 border border-[#3A3A3A] hover:border-[#CC2229]/60 hover:text-white transition-colors cursor-pointer">
-                            {canEditDirectly ? "Editar" : "Solicitar edición"}
-                          </button>
-                          <button type="button" onClick={() => printSavedReceipt(savedReceipt)}
-                            className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-white transition-colors cursor-pointer" aria-label="Imprimir">
-                            <Printer size={14} />
-                          </button>
-                          <button type="button" onClick={() => sendWhatsAppPdf(savedReceipt, false)}
-                            className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-green-400 transition-colors cursor-pointer" aria-label="WhatsApp PDF">
-                            <MessageCircle size={14} />
-                          </button>
-                          <button type="button" onClick={() => requestDeleteReceipt(savedReceipt.id, `#${String(savedReceipt.receiptNumber).padStart(4, "0")}`, savedReceipt)}
-                            className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-[#CC2229] transition-colors cursor-pointer" aria-label={canEditDirectly ? "Eliminar" : "Solicitar eliminación"}>
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
+                        {!isCancelado && (
+                          <div className="flex items-center gap-1">
+                            <button type="button" onClick={() => loadSavedReceipt(savedReceipt)}
+                              className="rounded-lg px-3 py-1.5 text-xs font-medium text-gray-300 border border-[#3A3A3A] hover:border-[#CC2229]/60 hover:text-white transition-colors cursor-pointer">
+                              {canEditDirectly ? "Editar" : "Solicitar edición"}
+                            </button>
+                            <button type="button" onClick={() => printSavedReceipt(savedReceipt)}
+                              className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-white transition-colors cursor-pointer" aria-label="Imprimir">
+                              <Printer size={14} />
+                            </button>
+                            <button type="button" onClick={() => sendWhatsAppPdf(savedReceipt, false)}
+                              className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-green-400 transition-colors cursor-pointer" aria-label="WhatsApp PDF">
+                              <MessageCircle size={14} />
+                            </button>
+                            <button type="button" onClick={() => requestDeleteReceipt(savedReceipt.id, `#${String(savedReceipt.receiptNumber).padStart(4, "0")}`, savedReceipt)}
+                              className="rounded-lg p-2 text-gray-400 hover:bg-[#1A1A1A] hover:text-[#CC2229] transition-colors cursor-pointer" aria-label={canEditDirectly ? "Cancelar" : "Solicitar cancelación"}>
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

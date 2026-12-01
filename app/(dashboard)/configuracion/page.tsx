@@ -402,8 +402,8 @@ export default function ConfiguracionPage() {
         await upsertDocument(COLLECTIONS.clientes, clienteId, sol.clienteData as Record<string, unknown>);
       }
       if (sol.tipo === "eliminar_recibo" && sol.reciboId) {
-        await deleteDocument(COLLECTIONS.remisiones, sol.reciboId, `Recibo eliminado por autorización: ${sol.reciboId}`);
-        deleteDocument(COLLECTIONS.programaciones, `recibo-${sol.reciboId}`, `Programación de recibo eliminada: recibo-${sol.reciboId}`).catch(() => {});
+        await upsertDocument(COLLECTIONS.remisiones, sol.reciboId, { cancelado: true });
+        deleteDocument(COLLECTIONS.programaciones, `recibo-${sol.reciboId}`, `Programación de recibo cancelada: recibo-${sol.reciboId}`).catch(() => {});
       }
       // "editar_recibo": no acción automática — el admin edita directamente desde el módulo
       await upsertDocument(COLLECTIONS.solicitudesAutorizacion, sol.id, {
