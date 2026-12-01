@@ -1262,6 +1262,92 @@ function TabHerramientas() {
           <p className="text-[11px] text-gray-400">La notificación aparecerá en la campana del header del destinatario.</p>
         </div>
       </SectionCard>
+
+      <SectionCard title="Recuperar folios cancelados">
+        <div className="space-y-3">
+          <p className="text-xs text-gray-500">
+            Crea un documento placeholder en <code>remisiones</code> para folios que fueron eliminados físicamente antes de que se implementara el soft delete (v1.8.1). El folio aparecerá en la lista como <span className="font-semibold text-red-600">CANCELADO</span> y no afecta KPIs.
+          </p>
+          <RecuperarFolio126 />
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+function RecuperarFolio126() {
+  const [status, setStatus] = useState<"idle" | "checking" | "creating" | "done" | "already" | "error">("idle");
+  const [msg, setMsg] = useState("");
+
+  async function run() {
+    setStatus("checking");
+    setMsg("Verificando si existe…");
+    try {
+      const existing = await getCollectionDocs(COLLECTIONS.remisiones, [limit(200)]);
+      const found = existing.find((d) => (d as Record<string, unknown>).receiptNumber === 126 || (d as Record<string, unknown>).id === "REC-126");
+      if (found) {
+        setStatus("already");
+        setMsg("El folio #0126 ya existe en Firestore. No es necesario crearlo.");
+        return;
+      }
+      setStatus("creating");
+      setMsg("Creando placeholder…");
+      await upsertDocument(COLLECTIONS.remisiones, "REC-126", {
+        id: "REC-126",
+        receiptNumber: 126,
+        cliente: "—",
+        direccionObra: "—",
+        productos: [],
+        bombaAplicarMinimo: false,
+        bombaMinimoM3: 0,
+        bombaPrecioM3: 0,
+        metrosVaciosCantidad: 0,
+        metrosVaciosPrecio: 0,
+        aditivos: [],
+        extrasLibres: [],
+        anticipo: 0,
+        saldoFavor: 0,
+        nota: "Recibo eliminado antes de implementación de soft delete (v1.8.1)",
+        firmaCliente: "",
+        recibidoPor: "",
+        fecha: "2026-11-30",
+        total: 0,
+        resta: 0,
+        planta: "Allende",
+        cancelado: true,
+        enviarACobros: false,
+      });
+      setStatus("done");
+      setMsg("✅ Folio #0126 restaurado como CANCELADO. Ya aparecerá en la lista de recibos.");
+      toast("success", "Folio #0126 restaurado", "Aparece como CANCELADO — no afecta KPIs.");
+    } catch (err) {
+      setStatus("error");
+      setMsg(`Error: ${String(err)}`);
+      toast("error", "Error al restaurar", String(err));
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
+        <div>
+          <p className="text-sm font-medium text-gray-800">Folio #0126</p>
+          <p className="text-xs text-gray-500">Planta Allende — 2026-11-30</p>
+        </div>
+        <button
+          onClick={run}
+          disabled={status === "creating" || status === "checking" || status === "done" || status === "already"}
+          className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold bg-[#CC2229] text-white rounded-lg hover:bg-[#B01E24] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {status === "checking" || status === "creating" ? <RefreshCw size={12} className="animate-spin" /> : <Database size={12} />}
+          {status === "done" || status === "already" ? "Listo" : status === "checking" ? "Verificando…" : status === "creating" ? "Creando…" : "Restaurar"}
+        </button>
+      </div>
+      {msg && (
+        <p className={`text-xs px-1 ${status === "error" ? "text-red-600" : status === "done" ? "text-green-600" : "text-gray-500"}`}>
+          {msg}
+        </p>
+      )}
     </div>
   );
 }

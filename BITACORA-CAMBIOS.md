@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-g) — 🔧 Dev tools: recuperar folio #0126 desde navegador autenticado
+
+#### 🔧 Ajuste — Herramienta de recuperación de folios en /dev
+- **Archivos:** `app/(dashboard)/dev/page.tsx`
+- **Descripción:** Se agregó la sección "Recuperar folios cancelados" en la pestaña Herramientas de `/dev`. Incluye el componente `RecuperarFolio126` que, con un clic, verifica si el folio ya existe y en caso contrario crea el documento placeholder `REC-126` en la colección `remisiones` con `cancelado: true`. La escritura ocurre desde el navegador autenticado como admin, resolviendo el error `permission-denied` que bloqueaba los scripts Node.js externos sin sesión Firebase.
+- **Horas estimadas:** 0.25 hr
+
+---
+
 ### 2026-12-01 (sesión 01-f) — ✨ Soft delete de recibos: cancelado con folio visible
 
 #### ✨ Mejora — Recibos cancelados conservan folio en la lista
