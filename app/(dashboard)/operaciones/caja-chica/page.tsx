@@ -99,7 +99,7 @@ interface GastoFormData {
   foto: string;
 }
 
-interface ReciboEfectivo  { importe: number | null; planta?: string; origenConcreto?: boolean; entregado: boolean; }
+interface ReciboEfectivo  { importe: number | null; planta?: string; origenConcreto?: boolean; entregado: boolean; reciboConcreteId?: string; }
 interface SalidaEfectivo  { importe: number | null; planta?: string; }
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -368,6 +368,7 @@ export default function CajaChicaPage() {
   const [showEditarDist, setShowEditarDist]   = useState<DistribucionCaja | null>(null);
   const [mostrarArchivadas, setMostrarArchivadas] = useState(false);
   const [archivando, setArchivando]           = useState(false);
+  const [cancelledRemisionIds, setCancelledRemisionIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     Promise.all([
@@ -378,7 +379,8 @@ export default function CajaChicaPage() {
       getCollectionDocs<SalidaEfectivo>(COLLECTIONS.salidasEfectivo),
       getAllUserProfiles(),
       getCollectionDocs<SalidaCaja>(COLLECTIONS.cajasSalidas),
-    ]).then(([configs, dists, gsts, recibos, salidas, users, salsCaja]) => {
+      getCollectionDocs<{ id?: string; cancelado?: boolean }>(COLLECTIONS.remisiones),
+    ]).then(([configs, dists, gsts, recibos, salidas, users, salsCaja, remisiones]) => {
       const myEmail = session?.email ?? "";
       const allConfigs = configs as CajaChicaConfig[];
       // Admin ve todas las cajas activas; operador solo las asignadas a su cuenta
@@ -397,13 +399,21 @@ export default function CajaChicaPage() {
       setSalidasEfectivo(filterByPlanta(salidas));
       setUsuarios((users as UserProfile[]).filter(u => u.status === "Activo"));
       setSalidasCaja(salsCaja as SalidaCaja[]);
+      const cancelledSet = new Set<string>();
+      for (const r of remisiones) { if (r.id && r.cancelado) cancelledSet.add(r.id); }
+      setCancelledRemisionIds(cancelledSet);
     }).finally(() => setLoading(false));
   }, []);
 
   // ── Caja Principal ─────────────────────────────────────────────────────────
 
-  // Solo recibos con entregado=true (dinero físicamente cobrado)
-  const totalEfectivoEntradas = useMemo(() => recibosEfectivo.filter(r => r.entregado).reduce((s, r) => s + (r.importe ?? 0), 0), [recibosEfectivo]);
+  // Solo recibos con entregado=true y no cancelados en remisiones
+  const recibosEntregadosValidos = useMemo(() => recibosEfectivo.filter(r => {
+    if (!r.entregado) return false;
+    if (r.origenConcreto && r.reciboConcreteId && cancelledRemisionIds.has(r.reciboConcreteId)) return false;
+    return true;
+  }), [recibosEfectivo, cancelledRemisionIds]);
+  const totalEfectivoEntradas = useMemo(() => recibosEntregadosValidos.reduce((s, r) => s + (r.importe ?? 0), 0), [recibosEntregadosValidos]);
   const totalEfectivoSalidas  = useMemo(() => salidasEfectivo.reduce((s, r) => s + (r.importe ?? 0), 0), [salidasEfectivo]);
   // Excluir transferencias_entrada: son movimientos inter-caja, no distribuidos desde principal
   const totalDistribuido      = useMemo(() => distribuciones.filter(d => d.tipo !== "transferencia_entrada").reduce((s, d) => s + d.monto, 0), [distribuciones]);
@@ -1011,7 +1021,7 @@ export default function CajaChicaPage() {
               className={`bg-[#242424] border rounded-xl p-5 text-left transition-all cursor-pointer hover:border-green-500/40 ${detalleKPI === "entradas" ? "border-green-500/60 ring-1 ring-green-500/20" : "border-[#3A3A3A]"}`}>
               <p className="text-gray-400 text-xs uppercase tracking-wider mb-1">Entradas de efectivo</p>
               <p className="text-green-400 font-bold text-2xl">${totalEfectivoEntradas.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-              <p className="text-gray-500 text-xs mt-1">{recibosEfectivo.filter(r => r.entregado).length} recibos entregados · toca para ver detalle</p>
+              <p className="text-gray-500 text-xs mt-1">{recibosEntregadosValidos.length} recibos entregados · toca para ver detalle</p>
             </button>
             {/* Egresos */}
             <button type="button" onClick={() => setDetalleKPI(detalleKPI === "egresos" ? null : "egresos")}
@@ -1048,7 +1058,7 @@ export default function CajaChicaPage() {
                   <div className="flex items-center gap-4 bg-[#242424] rounded-lg p-3">
                     <div>
                       <p className="text-gray-500 text-xs">Recibos entregados</p>
-                      <p className="text-green-400 font-bold text-lg">{recibosEfectivo.filter(r => r.entregado).length}</p>
+                      <p className="text-green-400 font-bold text-lg">{recibosEntregadosValidos.length}</p>
                     </div>
                     <div className="w-px h-10 bg-[#3A3A3A]" />
                     <div>

@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-l) — 🐛 Caja Chica: Entradas de Efectivo incluía recibos de concreto cancelados
+
+#### 🐛 Bug — totalEfectivoEntradas contaba recibos con remisión cancelada
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** El cálculo de Entradas de Efectivo en el principal de Caja Chica cargaba todos los registros de `efectivo` sin verificar si su remisión de origen estaba cancelada. Se aplicó el mismo fix del módulo Efectivo: cargar `remisiones` al inicio, construir `cancelledRemisionIds`, y filtrar en `recibosEntregadosValidos`. El conteo de recibos entregados en la UI también se actualizó para ser consistente.
+- **Horas estimadas:** 0.5 hr
+
+---
+
 ### 2026-12-01 (sesión 01-k) — 🐛 Caja Chica: saldo negativo tras reiniciar contadores
 
 #### 🐛 Bug — Salidas no se archivaban al reiniciar contadores → saldo negativo
