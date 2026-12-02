@@ -214,8 +214,9 @@ function calcTiempoDescarga(inicio: string, fin: string): string {
   const [ih, im] = inicio.split(":").map(Number);
   const [fh, fm] = fin.split(":").map(Number);
   if (isNaN(ih) || isNaN(fh)) return "";
-  const diff = (fh * 60 + fm) - (ih * 60 + im);
-  if (diff <= 0) return "";
+  let diff = (fh * 60 + fm) - (ih * 60 + im);
+  if (diff < 0) diff += 24 * 60; // cruce de medianoche
+  if (diff === 0) return "";
   const h = Math.floor(diff / 60), m = diff % 60;
   return h > 0 ? `${h}h ${m}min` : `${m}min`;
 }

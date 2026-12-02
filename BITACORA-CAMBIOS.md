@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-02 (sesión 02-b) — 🐛 Programación: Tiempo Descarga y Duración Total Colado no calculaban en turnos nocturnos
+
+#### 🐛 Bug — calcTiempoDescarga retornaba vacío al cruzar medianoche
+- **Archivo:** `app/(dashboard)/transporte/programacion/page.tsx`
+- **Descripción:** La función `calcTiempoDescarga` usada para "Tiempo descarga (auto)" y "Duración total colado (auto)" devolvía `""` cuando `fin < inicio` en hora (p.ej. `23:32 → 00:15`). Se agregó `if (diff < 0) diff += 24 * 60` para manejar cruce de medianoche correctamente. Ahora `11:32 p.m. → 12:15 a.m.` = 43 min.
+- **Horas estimadas:** 0.25 hr
+
+---
+
 ### 2026-12-02 (sesión 02-a) — 🔧 Caja Chica: corregir display de Total Egresos y distribuciones
 
 #### 🔧 Ajuste — Total Egresos muestra neto (bruto − devoluciones) y el historial solo activas
