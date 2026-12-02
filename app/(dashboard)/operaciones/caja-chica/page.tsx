@@ -414,6 +414,8 @@ export default function CajaChicaPage() {
     return true;
   }), [recibosEfectivo, cancelledRemisionIds]);
   const totalEfectivoEntradas = useMemo(() => recibosEntregadosValidos.reduce((s, r) => s + (r.importe ?? 0), 0), [recibosEntregadosValidos]);
+  const entradasAllende   = useMemo(() => recibosEntregadosValidos.filter(r => !r.planta || r.planta === "Allende").reduce((s, r) => s + (r.importe ?? 0), 0), [recibosEntregadosValidos]);
+  const entradasPesqueria = useMemo(() => recibosEntregadosValidos.filter(r => r.planta === "Pesquería").reduce((s, r) => s + (r.importe ?? 0), 0), [recibosEntregadosValidos]);
   const totalEfectivoSalidas  = useMemo(() => salidasEfectivo.reduce((s, r) => s + (r.importe ?? 0), 0), [salidasEfectivo]);
   // Excluir transferencias_entrada: son movimientos inter-caja, no distribuidos desde principal
   const totalDistribuido      = useMemo(() => distribuciones.filter(d => d.tipo !== "transferencia_entrada").reduce((s, d) => s + d.monto, 0), [distribuciones]);
@@ -1069,6 +1071,19 @@ export default function CajaChicaPage() {
                     <div>
                       <p className="text-gray-500 text-xs">Total entregado</p>
                       <p className="text-green-400 font-bold text-lg">${totalEfectivoEntradas.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    </div>
+                  </div>
+                  {/* Desglose por planta */}
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <div className="bg-[#242424] rounded-lg p-3">
+                      <p className="text-gray-500 text-xs mb-1">Planta Allende</p>
+                      <p className="text-green-400 font-semibold">${entradasAllende.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                      <p className="text-gray-600 text-[10px] mt-0.5">{recibosEntregadosValidos.filter(r => !r.planta || r.planta === "Allende").length} recibos</p>
+                    </div>
+                    <div className="bg-[#242424] rounded-lg p-3">
+                      <p className="text-gray-500 text-xs mb-1">Planta Pesquería</p>
+                      <p className="text-green-400 font-semibold">${entradasPesqueria.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                      <p className="text-gray-600 text-[10px] mt-0.5">{recibosEntregadosValidos.filter(r => r.planta === "Pesquería").length} recibos</p>
                     </div>
                   </div>
                   <p className="text-gray-600 text-xs mt-3">Para ver el detalle de cada recibo entra al módulo <span className="text-gray-400">Efectivo → Control de efectivo</span>.</p>

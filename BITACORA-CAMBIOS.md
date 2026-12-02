@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-01 (sesión 01-m) — ✨ Caja Chica: desglose de Entradas por planta en el KPI
+
+#### ✨ Mejora — Desglose Allende / Pesquería en el panel de detalle de Entradas
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Al hacer clic en el KPI "Entradas de Efectivo" del Principal, el panel expandible ahora muestra el desglose por planta: Allende y Pesquería con su monto y conteo de recibos. Permite cuadrar el total de Caja Chica contra el módulo de Efectivo filtrando por planta.
+- **Horas estimadas:** 0.25 hr
+
+---
+
 ### 2026-12-01 (sesión 01-l) — 🐛 Caja Chica: Entradas de Efectivo incluía recibos de concreto cancelados
 
 #### 🐛 Bug — totalEfectivoEntradas contaba recibos con remisión cancelada
