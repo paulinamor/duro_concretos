@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-02 (sesión 02-a) — 🔧 Caja Chica: corregir display de Total Egresos y distribuciones
+
+#### 🔧 Ajuste — Total Egresos muestra neto (bruto − devoluciones) y el historial solo activas
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** El KPI "Total Egresos" ahora muestra el neto (`Egresos directos + Distribuido - Devoluciones`) en lugar del bruto. Esto elimina la confusión de ver egresos > entradas cuando existen devoluciones que regresan dinero al principal. El panel de detalle ahora tiene tres columnas: ① Egresos directos, ② Distribuido bruto, ③ Devoluciones de cajas. El historial de distribuciones muestra solo las activas (no archivadas), con contador de archivadas visible.
+- **Horas estimadas:** 0.5 hr
+
+---
+
 ### 2026-12-01 (sesión 01-m) — ✨ Caja Chica: desglose de Entradas por planta en el KPI
 
 #### ✨ Mejora — Desglose Allende / Pesquería en el panel de detalle de Entradas

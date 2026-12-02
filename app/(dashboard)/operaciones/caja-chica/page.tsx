@@ -430,6 +430,7 @@ export default function CajaChicaPage() {
   // Excluir transferencias_entrada: son movimientos inter-caja, no distribuidos desde principal
   const totalDistribuido      = useMemo(() => distribuciones.filter(d => d.tipo !== "transferencia_entrada").reduce((s, d) => s + d.monto, 0), [distribuciones]);
   const totalDevoluciones     = useMemo(() => salidasCaja.filter(s => s.tipo === "devolucion_principal").reduce((s, x) => s + x.monto, 0), [salidasCaja]);
+  const netDistribuido        = totalDistribuido - totalDevoluciones;
   const saldoPrincipal        = totalEfectivoEntradas - totalEfectivoSalidas - totalDistribuido + totalDevoluciones;
 
   // ── Caja activa ────────────────────────────────────────────────────────────
@@ -1039,9 +1040,9 @@ export default function CajaChicaPage() {
             <button type="button" onClick={() => setDetalleKPI(detalleKPI === "egresos" ? null : "egresos")}
               className={`bg-[#242424] border rounded-xl p-5 text-left transition-all cursor-pointer hover:border-orange-500/40 ${detalleKPI === "egresos" ? "border-orange-500/60 ring-1 ring-orange-500/20" : "border-[#3A3A3A]"}`}>
               <p className="text-gray-400 text-xs uppercase tracking-wider mb-1">Total egresos</p>
-              <p className="text-orange-400 font-bold text-2xl">${(totalEfectivoSalidas + totalDistribuido).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+              <p className="text-orange-400 font-bold text-2xl">${(totalEfectivoSalidas + netDistribuido).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <p className="text-gray-500 text-xs mt-1">
-                Egresos: ${totalEfectivoSalidas.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Cajas: ${totalDistribuido.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                Egresos: ${totalEfectivoSalidas.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Cajas: ${netDistribuido.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             </button>
             {/* Saldo */}
@@ -1107,23 +1108,28 @@ export default function CajaChicaPage() {
                     <button type="button" onClick={() => setDetalleKPI(null)} className="text-gray-500 hover:text-white text-xs cursor-pointer">✕ cerrar</button>
                   </div>
                   <p className="text-gray-400 mb-4 leading-relaxed">
-                    El total de egresos tiene <span className="text-white font-medium">dos fuentes</span>:
+                    El total de egresos neto tiene <span className="text-white font-medium">dos fuentes</span>:
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
                     <div className="bg-[#242424] rounded-lg p-3">
-                      <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">① Egresos directos de efectivo</p>
+                      <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">① Egresos directos</p>
                       <p className="text-orange-400 font-bold text-xl">${totalEfectivoSalidas.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      <p className="text-gray-500 text-xs mt-1">{salidasEfectivo.length} movimientos registrados en el módulo de Efectivo</p>
+                      <p className="text-gray-500 text-xs mt-1">{salidasEfectivo.length} movimientos en Efectivo</p>
                     </div>
                     <div className="bg-[#242424] rounded-lg p-3">
-                      <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">② Distribuido a cajas chicas</p>
+                      <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">② Distribuido a cajas</p>
                       <p className="text-orange-400 font-bold text-xl">${totalDistribuido.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      <p className="text-gray-500 text-xs mt-1">{distribuciones.length} distribuciones a {cajasConfig.length} caja{cajasConfig.length !== 1 ? "s" : ""}</p>
+                      <p className="text-gray-500 text-xs mt-1">{distribuciones.filter(d => !d.archivado).length} activas · {distribuciones.filter(d => d.archivado).length} archivadas</p>
+                    </div>
+                    <div className="bg-[#242424] rounded-lg p-3">
+                      <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">③ Devoluciones de cajas</p>
+                      <p className="text-green-400 font-bold text-xl">−${totalDevoluciones.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                      <p className="text-gray-500 text-xs mt-1">regresan al principal</p>
                     </div>
                   </div>
-                  {distribuciones.length > 0 && (
+                  {distribuciones.filter(d => !d.archivado).length > 0 && (
                     <>
-                      <p className="text-gray-500 text-xs uppercase tracking-wider mb-2">Historial de distribuciones a cajas</p>
+                      <p className="text-gray-500 text-xs uppercase tracking-wider mb-2">Distribuciones activas a cajas</p>
                       <div className="rounded-lg overflow-hidden border border-gray-200">
                         <table className="w-full text-xs">
                           <thead>
@@ -1134,7 +1140,7 @@ export default function CajaChicaPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100 bg-white">
-                            {[...distribuciones].sort((a, b) => b.fecha.localeCompare(a.fecha)).map((d) => (
+                            {[...distribuciones].filter(d => !d.archivado).sort((a, b) => b.fecha.localeCompare(a.fecha)).map((d) => (
                               <tr key={d.id} className="hover:bg-gray-50 transition-colors">
                                 <td className="px-3 py-2 text-gray-500 whitespace-nowrap">{isoToDisplay(d.fecha)}</td>
                                 <td className="px-3 py-2 text-gray-900 font-medium">{d.cajaNombre || <span className="text-gray-400 italic">—</span>}</td>
