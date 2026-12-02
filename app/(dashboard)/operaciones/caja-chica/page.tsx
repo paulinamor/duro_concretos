@@ -1110,21 +1110,16 @@ export default function CajaChicaPage() {
                   <p className="text-gray-400 mb-4 leading-relaxed">
                     El total de egresos neto tiene <span className="text-white font-medium">dos fuentes</span>:
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                     <div className="bg-[#242424] rounded-lg p-3">
                       <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">① Egresos directos</p>
                       <p className="text-orange-400 font-bold text-xl">${totalEfectivoSalidas.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                       <p className="text-gray-500 text-xs mt-1">{salidasEfectivo.length} movimientos en Efectivo</p>
                     </div>
                     <div className="bg-[#242424] rounded-lg p-3">
-                      <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">② Distribuido a cajas</p>
-                      <p className="text-orange-400 font-bold text-xl">${totalDistribuido.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      <p className="text-gray-500 text-xs mt-1">{distribuciones.filter(d => !d.archivado).length} activas · {distribuciones.filter(d => d.archivado).length} archivadas</p>
-                    </div>
-                    <div className="bg-[#242424] rounded-lg p-3">
-                      <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">③ Devoluciones de cajas</p>
-                      <p className="text-green-400 font-bold text-xl">−${totalDevoluciones.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      <p className="text-gray-500 text-xs mt-1">regresan al principal</p>
+                      <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">② Neto a cajas chicas</p>
+                      <p className={`font-bold text-xl ${netDistribuido === 0 ? "text-gray-400" : "text-orange-400"}`}>${netDistribuido.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                      <p className="text-gray-500 text-xs mt-1">Distribuido ${totalDistribuido.toLocaleString("es-MX", { minimumFractionDigits: 2 })} − Dev. ${totalDevoluciones.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</p>
                     </div>
                   </div>
                   {distribuciones.filter(d => !d.archivado).length > 0 && (
