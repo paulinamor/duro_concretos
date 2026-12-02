@@ -99,7 +99,7 @@ interface GastoFormData {
   foto: string;
 }
 
-interface ReciboEfectivo  { importe: number | null; planta?: string; origenConcreto?: boolean; entregado: boolean; reciboConcreteId?: string; }
+interface ReciboEfectivo  { importe: number | null; montoCobrado?: number; planta?: string; origenConcreto?: boolean; entregado: boolean; reciboConcreteId?: string; }
 interface SalidaEfectivo  { importe: number | null; planta?: string; }
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -369,6 +369,7 @@ export default function CajaChicaPage() {
   const [mostrarArchivadas, setMostrarArchivadas] = useState(false);
   const [archivando, setArchivando]           = useState(false);
   const [cancelledRemisionIds, setCancelledRemisionIds] = useState<Set<string>>(new Set());
+  const [remisionAnticipo, setRemisionAnticipo] = useState<Map<string, number>>(new Map());
 
   useEffect(() => {
     Promise.all([
@@ -379,7 +380,7 @@ export default function CajaChicaPage() {
       getCollectionDocs<SalidaEfectivo>(COLLECTIONS.salidasEfectivo),
       getAllUserProfiles(),
       getCollectionDocs<SalidaCaja>(COLLECTIONS.cajasSalidas),
-      getCollectionDocs<{ id?: string; cancelado?: boolean }>(COLLECTIONS.remisiones),
+      getCollectionDocs<{ id?: string; cancelado?: boolean; anticipo?: number }>(COLLECTIONS.remisiones),
     ]).then(([configs, dists, gsts, recibos, salidas, users, salsCaja, remisiones]) => {
       const myEmail = session?.email ?? "";
       const allConfigs = configs as CajaChicaConfig[];
@@ -400,8 +401,14 @@ export default function CajaChicaPage() {
       setUsuarios((users as UserProfile[]).filter(u => u.status === "Activo"));
       setSalidasCaja(salsCaja as SalidaCaja[]);
       const cancelledSet = new Set<string>();
-      for (const r of remisiones) { if (r.id && r.cancelado) cancelledSet.add(r.id); }
+      const anticipoMap  = new Map<string, number>();
+      for (const r of remisiones) {
+        if (!r.id) continue;
+        if (r.cancelado) cancelledSet.add(r.id);
+        if (r.anticipo != null) anticipoMap.set(r.id, r.anticipo);
+      }
       setCancelledRemisionIds(cancelledSet);
+      setRemisionAnticipo(anticipoMap);
     }).finally(() => setLoading(false));
   }, []);
 
@@ -413,9 +420,12 @@ export default function CajaChicaPage() {
     if (r.origenConcreto && r.reciboConcreteId && cancelledRemisionIds.has(r.reciboConcreteId)) return false;
     return true;
   }), [recibosEfectivo, cancelledRemisionIds]);
-  const totalEfectivoEntradas = useMemo(() => recibosEntregadosValidos.reduce((s, r) => s + (r.importe ?? 0), 0), [recibosEntregadosValidos]);
-  const entradasAllende   = useMemo(() => recibosEntregadosValidos.filter(r => !r.planta || r.planta === "Allende").reduce((s, r) => s + (r.importe ?? 0), 0), [recibosEntregadosValidos]);
-  const entradasPesqueria = useMemo(() => recibosEntregadosValidos.filter(r => r.planta === "Pesquería").reduce((s, r) => s + (r.importe ?? 0), 0), [recibosEntregadosValidos]);
+  const cobradoDeRecibo = (r: ReciboEfectivo) => r.origenConcreto
+    ? (r.reciboConcreteId ? (remisionAnticipo.get(r.reciboConcreteId) ?? r.montoCobrado ?? r.importe ?? 0) : (r.montoCobrado ?? r.importe ?? 0))
+    : (r.importe ?? 0);
+  const totalEfectivoEntradas = useMemo(() => recibosEntregadosValidos.reduce((s, r) => s + cobradoDeRecibo(r), 0), [recibosEntregadosValidos, remisionAnticipo]);
+  const entradasAllende   = useMemo(() => recibosEntregadosValidos.filter(r => !r.planta || r.planta === "Allende").reduce((s, r) => s + cobradoDeRecibo(r), 0), [recibosEntregadosValidos, remisionAnticipo]);
+  const entradasPesqueria = useMemo(() => recibosEntregadosValidos.filter(r => r.planta === "Pesquería").reduce((s, r) => s + cobradoDeRecibo(r), 0), [recibosEntregadosValidos, remisionAnticipo]);
   const totalEfectivoSalidas  = useMemo(() => salidasEfectivo.reduce((s, r) => s + (r.importe ?? 0), 0), [salidasEfectivo]);
   // Excluir transferencias_entrada: son movimientos inter-caja, no distribuidos desde principal
   const totalDistribuido      = useMemo(() => distribuciones.filter(d => d.tipo !== "transferencia_entrada").reduce((s, d) => s + d.monto, 0), [distribuciones]);
