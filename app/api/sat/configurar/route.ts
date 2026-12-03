@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Devolver datos al cliente — el cliente escribe en Firestore (tiene sesión autenticada)
-    return NextResponse.json({ ok: true, rfc, certB64, keyB64 });
+    return NextResponse.json({ ok: true, rfc, certB64, keyB64, password });
   } catch (err) {
     console.error("[sat/configurar]", err);
     return NextResponse.json({ error: `Error al validar: ${(err as Error).message}` }, { status: 500 });

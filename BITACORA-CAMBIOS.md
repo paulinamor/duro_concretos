@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-03 (sesión 03-c) — ✨ SAT: guardar contraseña de e.firma en la base de datos
+
+#### ✨ Mejora — contraseña de e.firma se persiste en Firestore
+- **Archivos:** `app/api/sat/configurar/route.ts`, `app/(dashboard)/configuracion/sat-descarga/page.tsx`
+- **Descripción:** Al subir los archivos .cer y .key, la contraseña ahora se guarda en Firestore junto con certB64 y keyB64 (campo `password` en `configuracion/sat_efirma`). El route la devuelve en su respuesta para que el cliente la persista. Versión: 1.9.2 → 1.9.3
+- **Horas estimadas:** 0.25 hr
+
+---
+
 ### 2026-12-03 (sesión 03-b) — 🐛 SAT Descarga: "Error de red al solicitar" falso positivo
 
 #### 🐛 Bug — rfc: undefined causaba excepción en Firestore

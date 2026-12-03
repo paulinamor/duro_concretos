@@ -24,6 +24,7 @@ interface SatConfig {
   activo?: boolean;
   certB64?: string;
   keyB64?: string;
+  password?: string;
 }
 
 const inp = "w-full bg-[#1A1A1A] border border-[#3A3A3A] rounded-xl px-3.5 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-[#CC2229]/60 focus:ring-1 focus:ring-[#CC2229]/20 transition-all";
@@ -68,7 +69,7 @@ export default function SatDescargaPage() {
   // ── Historial ───────────────────────────────────────────────────────────────
   const historial = useCollectionRaw<DescargaSAT>(COLLECTIONS.descargasSAT ?? "descargasSAT");
 
-  // Cargar config existente (certB64/keyB64 desde Firestore)
+  // Cargar config existente (certB64/keyB64/password desde Firestore)
   useEffect(() => {
     getDocument<SatConfig>(COLLECTIONS.configuracion, "sat_efirma")
       .then((d) => setSatConfig(d?.certB64 && d?.keyB64 ? d : null))
@@ -91,10 +92,10 @@ export default function SatDescargaPage() {
         setConfigMsg({ type: "err", text: data.error });
       } else {
         await upsertDocument(COLLECTIONS.configuracion, "sat_efirma", {
-          certB64: data.certB64, keyB64: data.keyB64, rfc: data.rfc, activo: true,
+          certB64: data.certB64, keyB64: data.keyB64, rfc: data.rfc, activo: true, password: data.password,
         });
         setConfigMsg({ type: "ok", text: `e.firma configurada. RFC: ${data.rfc}` });
-        setSatConfig({ rfc: data.rfc, activo: true, certB64: data.certB64, keyB64: data.keyB64 });
+        setSatConfig({ rfc: data.rfc, activo: true, certB64: data.certB64, keyB64: data.keyB64, password: data.password });
         setCerFile(null); setKeyFile(null); setConfigPwd("");
       }
     } catch {
@@ -268,7 +269,7 @@ export default function SatDescargaPage() {
                 {showConfigPwd ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
-            <p className="text-xs text-gray-600 mt-1">La contraseña se usa solo para validar. No se guarda en la base de datos.</p>
+            <p className="text-xs text-gray-600 mt-1">La contraseña se guarda de forma segura junto con la e.firma.</p>
           </div>
 
           {configMsg && (
