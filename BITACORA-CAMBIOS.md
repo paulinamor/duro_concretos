@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-03 (sesión 03-a) — 🐛 Caja Chica: gastos duplicados en tabla
+
+#### 🐛 Bug — documentos duplicados en Firestore por ID inconsistente
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Al crear un gasto se usaba `Date.now()` como ID del documento. Al aprobar/rechazar/editar se usaba el sufijo del folio (ej. `"001"`), creando un segundo documento en Firestore. Al recargar, ambos docs se cargaban y el gasto aparecía duplicado. Fix: usar el folio completo (`"ERI-2612-001"`) como ID en todas las operaciones. También se agregó deduplicación al cargar para limpiar los existentes. Versión: 1.9.0 → 1.9.1
+- **Horas estimadas:** 0.5 hr
+
+---
+
 ### 2026-12-02 (sesión 02-c) — 🐛 Caja Chica: foto de ticket ya no bloquea guardar gasto
 
 #### 🐛 Bug — foto requerida impedía guardar gastos sin ticket físico

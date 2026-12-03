@@ -394,7 +394,17 @@ export default function CajaChicaPage() {
       }
       setCajasInactivas(allConfigs.filter(c => !c.activa));
       setDistribuciones(dists);
-      setGastos(gsts);
+      // Dedup by folio: prefer Aprobado > Rechazado > Revision; then most recent creadoEn
+      const estadoPrio = (e: string) => e === "Aprobado" ? 0 : e === "Rechazado" ? 1 : 2;
+      const dedupMap = new Map<string, GastoCajaChica>();
+      for (const g of gsts) {
+        const prev = dedupMap.get(g.folio);
+        if (!prev) { dedupMap.set(g.folio, g); continue; }
+        const better = estadoPrio(g.estado) < estadoPrio(prev.estado) ||
+          (estadoPrio(g.estado) === estadoPrio(prev.estado) && (g.creadoEn ?? "") > (prev.creadoEn ?? ""));
+        if (better) dedupMap.set(g.folio, g);
+      }
+      setGastos([...dedupMap.values()]);
       setRecibosEfectivo(filterByPlanta(recibos));
       setSalidasEfectivo(filterByPlanta(salidas));
       setUsuarios((users as UserProfile[]).filter(u => u.status === "Activo"));
@@ -658,8 +668,7 @@ export default function CajaChicaPage() {
       noComprobante: values["No. Ticket"]?.trim() || showEditarGasto.noComprobante,
     };
     setGastos(prev => prev.map(g => g.folio === showEditarGasto.folio ? updated : g));
-    const docId = showEditarGasto.folio.slice(showEditarGasto.folio.lastIndexOf("-") + 1);
-    await upsertDocument(COLLECTIONS.cajaChica, docId, updated);
+    await upsertDocument(COLLECTIONS.cajaChica, showEditarGasto.folio, updated);
     setShowEditarGasto(null);
     window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: `Gasto ${showEditarGasto.folio} actualizado.` } }));
   }
@@ -749,7 +758,6 @@ export default function CajaChicaPage() {
   }
 
   async function handleSaveGasto(data: GastoFormData, force = false) {
-    const id      = Date.now().toString();
     const rawDate = data.fecha || todayCST().slice(0, 10);
     const fecha   = isoToDisplay(rawDate);
     const monto   = Number(data.monto || 0);
@@ -790,7 +798,7 @@ export default function CajaChicaPage() {
 
     setGastos(prev => [newGasto, ...prev]);
     try {
-      await upsertDocument(COLLECTIONS.cajaChica, id, newGasto);
+      await upsertDocument(COLLECTIONS.cajaChica, folio, newGasto);
       window.dispatchEvent(new CustomEvent("duro:toast", {
         detail: { type: "success", message: `Gasto ${folio} registrado.` },
       }));
@@ -813,7 +821,7 @@ export default function CajaChicaPage() {
     };
     setGastos(prev => prev.map(g => g.folio === gasto.folio ? updated : g));
     try {
-      await upsertDocument(COLLECTIONS.cajaChica, gasto.folio.slice(gasto.folio.lastIndexOf("-") + 1), updated);
+      await upsertDocument(COLLECTIONS.cajaChica, gasto.folio, updated);
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: `Gasto ${gasto.folio} aprobado.` } }));
     } catch (e) {
       console.error(e);
@@ -832,8 +840,7 @@ export default function CajaChicaPage() {
       motivoRechazo: motivo,
     };
     setGastos(prev => prev.map(g => g.folio === showRechazar.folio ? updated : g));
-    const docId = showRechazar.folio.slice(showRechazar.folio.lastIndexOf("-") + 1);
-    await upsertDocument(COLLECTIONS.cajaChica, docId, updated);
+    await upsertDocument(COLLECTIONS.cajaChica, showRechazar.folio, updated);
     window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "warning", message: `Gasto ${showRechazar.folio} rechazado.` } }));
   }
 
