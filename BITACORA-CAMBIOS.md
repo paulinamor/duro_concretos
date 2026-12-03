@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-03 (sesión 03-d) — 🔧 Caja Chica: layout apretado en tabla de gastos
+
+#### 🔧 Ajuste — gráfica donut compacta, tabla en ancho completo
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** La tabla de gastos (10 columnas) compartía el 66% del ancho con la gráfica donut. Se reorganizó: gráfica pasa a una franja horizontal compacta (donut + leyenda en grid) encima de la tabla, y la tabla ocupa el 100% del ancho disponible. Versión: 1.9.3 → 1.9.4
+- **Horas estimadas:** 0.25 hr
+
+---
+
 ### 2026-12-03 (sesión 03-c) — ✨ SAT: guardar contraseña de e.firma en la base de datos
 
 #### ✨ Mejora — contraseña de e.firma se persiste en Firestore

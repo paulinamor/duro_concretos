@@ -1532,35 +1532,33 @@ export default function CajaChicaPage() {
             </div>
           </div>
 
-          {/* Gráfica + Tabla */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="bg-[#242424] border border-[#3A3A3A] rounded-xl p-5">
-              <h3 className="text-white font-semibold mb-4">Gastos por categoría</h3>
-              {pieData.length === 0 ? (
-                <div className="flex items-center justify-center h-40 text-gray-500 text-sm">Sin gastos</div>
-              ) : (
-                <ResponsiveContainer width="100%" height={220}>
+          {/* Gráfica compacta */}
+          {pieData.length > 0 && (
+            <div className="bg-[#242424] border border-[#3A3A3A] rounded-xl p-4 flex items-center gap-6">
+              <div className="shrink-0" style={{ width: 160, height: 140 }}>
+                <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={pieData} cx="50%" cy="50%" innerRadius={55} outerRadius={85} paddingAngle={3} dataKey="value">
+                    <Pie data={pieData} cx="50%" cy="50%" innerRadius={40} outerRadius={62} paddingAngle={3} dataKey="value">
                       {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                     </Pie>
                     <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`$${Number(v).toLocaleString()}`, ""]} />
-                    <Legend formatter={(v) => <span className="text-gray-300 text-xs">{v}</span>} />
                   </PieChart>
                 </ResponsiveContainer>
-              )}
-              {/* Mini resumen */}
-              <div className="mt-4 space-y-2 border-t border-[#3A3A3A] pt-4">
-                {Object.entries(categorias).sort((a, b) => b[1] - a[1]).map(([cat, tot]) => (
-                  <div key={cat} className="flex justify-between items-center text-xs">
-                    <span className="text-gray-400">{cat}</span>
-                    <span className="text-white font-mono">${tot.toLocaleString()}</span>
+              </div>
+              <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-2">
+                {Object.entries(categorias).sort((a, b) => b[1] - a[1]).map(([cat, tot], i) => (
+                  <div key={cat} className="flex items-center gap-2 min-w-0">
+                    <span className="shrink-0 w-2 h-2 rounded-full" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                    <span className="text-gray-400 text-xs truncate">{cat}</span>
+                    <span className="text-white text-xs font-mono ml-auto">${tot.toLocaleString()}</span>
                   </div>
                 ))}
               </div>
             </div>
+          )}
 
-            <div className="lg:col-span-2 bg-[#242424] border border-[#3A3A3A] rounded-xl overflow-hidden">
+          {/* Tabla — ancho completo */}
+          <div className="bg-[#242424] border border-[#3A3A3A] rounded-xl overflow-hidden">
               <div className="px-5 py-4 border-b border-[#3A3A3A] flex items-center justify-between">
                 <h3 className="text-white font-semibold">Gastos — {cajaActual.nombre}</h3>
                 <button
@@ -1667,7 +1665,6 @@ export default function CajaChicaPage() {
                 </table>
               </div>
             </div>
-          </div>
 
           {/* ── Bitácora de movimientos ──────────────────────────────────────── */}
           {(() => {
