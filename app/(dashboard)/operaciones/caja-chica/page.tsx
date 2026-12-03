@@ -1585,26 +1585,26 @@ export default function CajaChicaPage() {
                       const sobrante = sobrantePorFolio.get(g.folio);
                       return (
                       <tr key={g.folio} className={`hover:bg-[#2A2A2A] transition-colors ${g.estado === "Rechazado" ? "opacity-60" : ""}`}>
-                        <td className="px-3 py-3 text-[#CC2229] font-mono text-xs">{g.folio}</td>
-                        <td className="px-3 py-3 text-gray-400 text-xs whitespace-nowrap">{g.fecha}</td>
-                        <td className="px-3 py-3 text-gray-200 max-w-[160px] truncate" title={g.descripcion}>{g.descripcion}</td>
-                        <td className="px-3 py-3 text-gray-300 text-xs whitespace-nowrap">{g.responsable || "—"}</td>
-                        <td className="px-3 py-3">
+                        <td className="px-3 py-2.5 text-[#CC2229] font-mono text-xs">{g.folio}</td>
+                        <td className="px-3 py-2.5 text-gray-400 text-xs whitespace-nowrap">{g.fecha}</td>
+                        <td className="px-3 py-2.5 text-gray-200 max-w-[260px] truncate" title={g.descripcion}>{g.descripcion}</td>
+                        <td className="px-3 py-2.5 text-gray-300 text-xs whitespace-nowrap">{g.responsable || "—"}</td>
+                        <td className="px-3 py-2.5">
                           <span className={`text-xs font-semibold ${g.comprobante === "NO" ? "text-red-400" : "text-green-400"}`}>
                             {g.comprobante || "SI"}
                           </span>
                           {g.noComprobante && g.noComprobante !== "S/N" && (
-                            <p className="text-gray-600 text-xs">{g.noComprobante}</p>
+                            <p className="text-gray-600 text-[10px]">{g.noComprobante}</p>
                           )}
                         </td>
-                        <td className="px-3 py-3 text-white font-semibold whitespace-nowrap">${g.monto.toLocaleString()}</td>
-                        <td className="px-3 py-3 font-mono text-xs whitespace-nowrap">
+                        <td className="px-3 py-2.5 text-white font-semibold whitespace-nowrap">${g.monto.toLocaleString()}</td>
+                        <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap">
                           {sobrante !== undefined
                             ? <span className={sobrante < 0 ? "text-red-400 font-semibold" : "text-gray-300"}>${sobrante.toLocaleString()}</span>
                             : <span className="text-gray-600">—</span>}
                         </td>
-                        <td className="px-3 py-3 text-gray-400 text-xs">{g.categoria}</td>
-                        <td className="px-3 py-3">
+                        <td className="px-3 py-2.5 text-gray-400 text-xs">{g.categoria}</td>
+                        <td className="px-3 py-2.5">
                           <StatusBadge status={g.estado} />
                           {g.estado === "Aprobado" && g.aprobadoEn && (
                             <p className="text-gray-600 text-xs mt-0.5">
@@ -1617,33 +1617,33 @@ export default function CajaChicaPage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="px-3 py-2.5">
                           {g.fotoBase64 ? (
                             <button onClick={() => setFotoModal(g.fotoBase64!)} className="cursor-pointer hover:opacity-80 transition-opacity">
                               <img src={g.fotoBase64} alt="ticket" className="w-8 h-8 rounded-lg object-cover border border-[#3A3A3A]" />
                             </button>
                           ) : <span className="text-gray-600 text-xs">—</span>}
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="px-3 py-2.5">
                           {g.estado === "Revision" && (
-                            <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1">
                               <button
                                 onClick={() => handleAprobar(g)}
-                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-green-500 hover:text-green-400 text-gray-300 px-2.5 py-1 rounded-lg transition-colors"
+                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-green-500 hover:text-green-400 text-gray-300 px-2 py-1 rounded-lg transition-colors whitespace-nowrap"
                               >
-                                ✓ Aprobar
+                                ✓
                               </button>
                               <button
                                 onClick={() => setShowRechazar(g)}
-                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-red-500 hover:text-red-400 text-gray-400 px-2.5 py-1 rounded-lg transition-colors"
+                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-red-500 hover:text-red-400 text-gray-400 px-2 py-1 rounded-lg transition-colors"
                               >
-                                ✗ Rechazar
+                                ✗
                               </button>
                               <button
                                 onClick={() => setShowEditarGasto(g)}
-                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-blue-500 hover:text-blue-400 text-gray-500 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1 justify-center"
+                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-blue-500 hover:text-blue-400 text-gray-500 px-2 py-1 rounded-lg transition-colors flex items-center gap-0.5"
                               >
-                                <Pencil size={10} /> Editar
+                                <Pencil size={10} />
                               </button>
                             </div>
                           )}

@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-03 (sesión 03-e) — 🔧 Caja Chica: descripción truncada y filas muy altas
+
+#### 🔧 Ajuste — descripción más ancha, botones de acción horizontales, filas más compactas
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Descripción: `max-w-[160px]` → `max-w-[260px]`. Botones Aprobar/Rechazar/Editar de vertical a horizontal con íconos compactos. Padding de filas `py-3` → `py-2.5`. Versión: 1.9.4 → 1.9.5
+- **Horas estimadas:** 0.1 hr
+
+---
+
 ### 2026-12-03 (sesión 03-d) — 🔧 Caja Chica: layout apretado en tabla de gastos
 
 #### 🔧 Ajuste — gráfica donut compacta, tabla en ancho completo
