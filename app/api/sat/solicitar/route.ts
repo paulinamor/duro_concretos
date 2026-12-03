@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "tipo debe ser 'cfdi' o 'metadata'." }, { status: 400 });
     }
 
-    const service = await buildSatService(certB64, keyB64, password);
+    const { service, rfc } = await buildSatService(certB64, keyB64, password);
 
     const {
       QueryParameters, DateTimePeriod, DownloadType, RequestType, DocumentType,
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     // El cliente guarda en Firestore con su sesión autenticada
     return NextResponse.json({
       requestId,
-      // Datos para que el cliente construya el doc de Firestore
+      rfc,
       direccion, tipo, tipoDocumento: tipoDocumento ?? null, fechaInicio, fechaFin,
     });
   } catch (err) {

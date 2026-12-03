@@ -14,8 +14,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "packageId, password, certB64 y keyB64 requeridos." }, { status: 400 });
     }
 
-    const service = await buildSatService(certB64, keyB64, password);
-    const result  = await service.download(packageId);
+    const { service } = await buildSatService(certB64, keyB64, password);
+    const result      = await service.download(packageId);
 
     if (!result.getStatus().isAccepted()) {
       return NextResponse.json({ error: `SAT rechazó la descarga: ${result.getStatus().getMessage()}` }, { status: 422 });

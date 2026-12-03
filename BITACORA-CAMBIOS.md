@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-03 (sesión 03-b) — 🐛 SAT Descarga: "Error de red al solicitar" falso positivo
+
+#### 🐛 Bug — rfc: undefined causaba excepción en Firestore
+- **Archivos:** `app/api/sat/solicitar/route.ts`, `lib/sat-service.ts`, `app/(dashboard)/configuracion/sat-descarga/page.tsx`, `app/api/sat/verificar/route.ts`, `app/api/sat/descargar-paquete/route.ts`
+- **Descripción:** El route de `/api/sat/solicitar` no incluía el RFC en su respuesta. El frontend guardaba `rfc: data.rfc` que era `undefined`. Firestore rechaza valores undefined y lanzaba error. El catch del frontend mostraba "Error de red al solicitar." en vez del error real. Fix: `buildSatService` ahora retorna `{ service, rfc }` usando `fiel.getRfc()`; el route incluye `rfc` en su respuesta; el frontend usa `?? null`; el catch ahora muestra el error real. Versión: 1.9.1 → 1.9.2
+- **Horas estimadas:** 0.75 hr
+
+---
+
 ### 2026-12-03 (sesión 03-a) — 🐛 Caja Chica: gastos duplicados en tabla
 
 #### 🐛 Bug — documentos duplicados en Firestore por ID inconsistente

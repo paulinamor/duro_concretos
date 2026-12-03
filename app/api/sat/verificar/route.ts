@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "requestId, password, certB64 y keyB64 requeridos." }, { status: 400 });
     }
 
-    const service = await buildSatService(certB64, keyB64, password);
+    const { service } = await buildSatService(certB64, keyB64, password);
 
     let result;
     try {

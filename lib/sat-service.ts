@@ -41,7 +41,8 @@ export async function buildSatService(certB64: string, keyB64: string, password:
   const fiel = Fiel.create(certBinary, keyBinary, password);
   if (!fiel.isValid()) throw new Error("e.firma inválida o expirada. Verifica el archivo .cer, .key y la contraseña.");
 
+  const rfc       = fiel.getRfc();
   const builder   = new FielRequestBuilder(fiel);
   const webClient = new HttpsWebClient();
-  return new Service(builder, webClient);
+  return { service: new Service(builder, webClient), rfc };
 }

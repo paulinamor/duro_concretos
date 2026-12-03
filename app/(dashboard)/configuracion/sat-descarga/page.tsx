@@ -119,7 +119,7 @@ export default function SatDescargaPage() {
         setSolicitudMsg({ type: "err", text: data.error });
       } else {
         await upsertDocument(COLLECTIONS.descargasSAT, data.requestId, {
-          requestId: data.requestId, rfc: data.rfc,
+          requestId: data.requestId, rfc: data.rfc ?? null,
           status: "pendiente", direccion, tipo: tipoSolicitud,
           tipoDocumento: tipoDoc || null, fechaInicio, fechaFin,
           packageIds: [], solicitadoEn: new Date().toISOString(),
@@ -127,8 +127,9 @@ export default function SatDescargaPage() {
         setSolicitudMsg({ type: "ok", text: `Solicitud enviada al SAT. ID: ${data.requestId}. Espera ~2-5 min y verifica el estado.` });
         iniciarPolling(data.requestId);
       }
-    } catch {
-      setSolicitudMsg({ type: "err", text: "Error de red al solicitar." });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Error de red al solicitar.";
+      setSolicitudMsg({ type: "err", text: msg });
     } finally {
       setSolicitando(false);
     }
