@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-02 (sesión 02-c) — 🐛 Caja Chica: foto de ticket ya no bloquea guardar gasto
+
+#### 🐛 Bug — foto requerida impedía guardar gastos sin ticket físico
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** La validación `if (!foto) { setFotoErr(...); return; }` bloqueaba al usuario al intentar guardar un gasto cuando no había ticket físico que fotografiar. Se eliminó la validación para que la foto sea siempre opcional. Versión: 1.8.9 → 1.9.0
+- **Horas estimadas:** 0.1 hr
+
+---
+
 ### 2026-12-02 (sesión 02-b) — 🐛 Programación: Tiempo Descarga y Duración Total Colado no calculaban en turnos nocturnos
 
 #### 🐛 Bug — calcTiempoDescarga retornaba vacío al cruzar medianoche

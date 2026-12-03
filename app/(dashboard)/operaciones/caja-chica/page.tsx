@@ -168,7 +168,6 @@ function GastoDrawer({ open, onClose, onSave, hoy }: {
   }
 
   async function handleGuardar() {
-    if (!foto)                     { setFotoErr("La foto del ticket es obligatoria"); return; }
     if (!monto || Number(monto) <= 0) return;
     setSaving(true);
     try { await onSave({ fecha, monto, entrega, descripcion, categoria, autoriza, noTicket, soporte, foto }); }
