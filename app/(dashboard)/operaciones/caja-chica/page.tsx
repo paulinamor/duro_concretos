@@ -791,7 +791,12 @@ export default function CajaChicaPage() {
       }
     }
 
-    const folio = folioSecuencial(cajaActual, cajaGastos);
+    // Leer gastos directamente de Firestore para evitar colisiones por estado React desactualizado.
+    // El auto-reload de 30s puede sobreescribir el estado entre dos saves consecutivos.
+    const freshGsts = await getCollectionDocs<GastoCajaChica>(COLLECTIONS.cajaChica);
+    const freshCajaGastos = (freshGsts as GastoCajaChica[]).filter(g => g.cajaId === vistaActiva);
+
+    const folio = folioSecuencial(cajaActual, freshCajaGastos);
     const newGasto: GastoCajaChica = {
       folio,
       fecha,
@@ -809,7 +814,7 @@ export default function CajaChicaPage() {
       creadoEn:          isoNow(),
     };
 
-    setGastos(prev => [newGasto, ...prev]);
+    setGastos(prev => [newGasto, ...prev.filter(g => g.folio !== folio)]);
     try {
       await upsertDocument(COLLECTIONS.cajaChica, folio, newGasto);
       window.dispatchEvent(new CustomEvent("duro:toast", {

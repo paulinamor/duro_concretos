@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-04 (sesión 04-f) — 🐛 Caja Chica: segundo gasto sobreescribía al primero (colisión de folio)
+
+#### 🐛 Bug — folioSecuencial usaba estado React que podía estar desactualizado
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Al guardar dos gastos seguidos, el segundo podía generar el mismo folio que el primero. Causa: `folioSecuencial` usaba `cajaGastos` del estado React, que podía ser `[]` si el auto-reload de 30s se disparaba entre los dos saves y Firestore aún no había confirmado el primer write (race condition). Fix: en `handleSaveGasto` se hace un `getCollectionDocs` fresco de Firestore antes de generar el folio, eliminando la dependencia del estado React. Verificado con 21 pruebas en emulador (8 escenarios: saves consecutivos, race condition, docs legacy, hueco en secuencia, otro mes, otra caja, tres seguidos, eliminar y recriar). Versión: 2.0.2 → 2.0.3
+- **Horas estimadas:** 2.0 hr
+
+---
+
 ### 2026-12-04 (sesión 04-e) — 🐛 Caja Chica: gastos eliminados reaparecían tras auto-reload
 
 #### 🐛 Bug — docs legacy con ID de timestamp sobrevivían al borrar por folio
