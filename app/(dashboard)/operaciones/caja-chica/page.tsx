@@ -106,7 +106,7 @@ interface SalidaEfectivo  { importe: number | null; planta?: string; }
 
 const PIE_COLORS     = ["#CC2229", "#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899"];
 const PUNTO_REPO     = 1500;
-const CATEGORIAS     = ["Consumibles", "Mantenimiento", "Oficina", "Representación", "Seguridad", "Transporte"];
+const CATEGORIAS     = ["Consumibles", "Gastos Varios", "Mantenimiento", "Materias Primas", "Oficina", "Representación", "Seguridad", "Transporte"];
 const tooltipStyle   = { backgroundColor: "#242424", border: "1px solid #3A3A3A", borderRadius: "8px", color: "#fff" };
 
 function isoToDisplay(iso: string) { return iso.split("-").reverse().join("/"); }

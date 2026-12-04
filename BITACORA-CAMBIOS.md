@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-04 (sesión 04-g) — ✨ Caja Chica: nuevas categorías "Gastos Varios" y "Materias Primas"
+
+#### ✨ Mejora — categorías disponibles en el formulario de gasto
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Agregadas las categorías "Gastos Varios" y "Materias Primas" al selector del drawer de registro de gasto. Versión: 2.0.3 → 2.0.4
+- **Horas estimadas:** 0.1 hr
+
+---
+
 ### 2026-12-04 (sesión 04-f) — 🐛 Caja Chica: segundo gasto sobreescribía al primero (colisión de folio)
 
 #### 🐛 Bug — folioSecuencial usaba estado React que podía estar desactualizado
