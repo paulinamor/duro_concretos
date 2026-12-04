@@ -375,26 +375,28 @@ export default function CajaChicaPage() {
   const [cancelledRemisionIds, setCancelledRemisionIds] = useState<Set<string>>(new Set());
   const [remisionAnticipo, setRemisionAnticipo] = useState<Map<string, number>>(new Map());
 
-  useEffect(() => {
-    Promise.all([
-      getCollectionDocs<CajaChicaConfig>(COLLECTIONS.cajasConfig),
-      getCollectionDocs<DistribucionCaja>(COLLECTIONS.cajasDistribuciones),
-      getCollectionDocs<GastoCajaChica>(COLLECTIONS.cajaChica),
-      getCollectionDocs<ReciboEfectivo>(COLLECTIONS.efectivo),
-      getCollectionDocs<SalidaEfectivo>(COLLECTIONS.salidasEfectivo),
-      getAllUserProfiles(),
-      getCollectionDocs<SalidaCaja>(COLLECTIONS.cajasSalidas),
-      getCollectionDocs<{ id?: string; cancelado?: boolean; anticipo?: number }>(COLLECTIONS.remisiones),
-    ]).then(([configs, dists, gsts, recibos, salidas, users, salsCaja, remisiones]) => {
-      const myEmail = session?.email ?? "";
+  const [reloading, setReloading] = useState(false);
+
+  const loadData = async (soft = false) => {
+    if (!soft) setLoading(true); else setReloading(true);
+    const myEmail = session?.email ?? "";
+    try {
+      const [configs, dists, gsts, recibos, salidas, users, salsCaja, remisiones] = await Promise.all([
+        getCollectionDocs<CajaChicaConfig>(COLLECTIONS.cajasConfig),
+        getCollectionDocs<DistribucionCaja>(COLLECTIONS.cajasDistribuciones),
+        getCollectionDocs<GastoCajaChica>(COLLECTIONS.cajaChica),
+        getCollectionDocs<ReciboEfectivo>(COLLECTIONS.efectivo),
+        getCollectionDocs<SalidaEfectivo>(COLLECTIONS.salidasEfectivo),
+        getAllUserProfiles(),
+        getCollectionDocs<SalidaCaja>(COLLECTIONS.cajasSalidas),
+        getCollectionDocs<{ id?: string; cancelado?: boolean; anticipo?: number }>(COLLECTIONS.remisiones),
+      ]);
       const allConfigs = configs as CajaChicaConfig[];
-      // Admin ve todas las cajas activas; operador solo las asignadas a su cuenta
       const visibleConfigs = allConfigs.filter(c =>
         c.activa && (isAdmin || c.responsableEmail === myEmail)
       );
       setCajasConfig(visibleConfigs);
-      // Operador arranca directo en su caja, no en Principal
-      if (!isAdmin && visibleConfigs.length > 0) {
+      if (!soft && !isAdmin && visibleConfigs.length > 0) {
         setVistaActiva(visibleConfigs[0].id);
       }
       setCajasInactivas(allConfigs.filter(c => !c.activa));
@@ -423,8 +425,12 @@ export default function CajaChicaPage() {
       }
       setCancelledRemisionIds(cancelledSet);
       setRemisionAnticipo(anticipoMap);
-    }).finally(() => setLoading(false));
-  }, []);
+    } finally {
+      if (!soft) setLoading(false); else setReloading(false);
+    }
+  };
+
+  useEffect(() => { void loadData(); }, []);
 
   // ── Caja Principal ─────────────────────────────────────────────────────────
 
@@ -862,6 +868,14 @@ export default function CajaChicaPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-gray-500 text-sm">Control de efectivo y gastos menores</p>
         <div className="flex gap-2">
+          <button
+            onClick={() => void loadData(true)}
+            disabled={reloading}
+            title="Recargar datos desde la base de datos"
+            className="flex items-center gap-1.5 bg-[#1A1A1A] border border-[#3A3A3A] hover:border-blue-500 text-gray-500 hover:text-blue-400 disabled:opacity-40 px-3 py-2 rounded-lg text-sm transition-colors"
+          >
+            <RefreshCw size={14} className={reloading ? "animate-spin" : ""} />
+          </button>
           {vistaActiva === "principal" ? (
             isAdmin && (
               <button
