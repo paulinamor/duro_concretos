@@ -1638,20 +1638,23 @@ export default function CajaChicaPage() {
                           ) : <span className="text-gray-600 text-xs">—</span>}
                         </td>
                         <td className="px-3 py-2.5">
-                          {g.estado === "Revision" && (
+                          {g.estado !== "Aprobado" && (
                             <div className="flex items-center gap-1">
                               <button
                                 onClick={() => handleAprobar(g)}
+                                title={g.estado === "Rechazado" ? "Re-aprobar gasto" : "Aprobar"}
                                 className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-green-500 hover:text-green-400 text-gray-300 px-2 py-1 rounded-lg transition-colors whitespace-nowrap"
                               >
                                 ✓
                               </button>
-                              <button
-                                onClick={() => setShowRechazar(g)}
-                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-red-500 hover:text-red-400 text-gray-400 px-2 py-1 rounded-lg transition-colors"
-                              >
-                                ✗
-                              </button>
+                              {g.estado === "Revision" && (
+                                <button
+                                  onClick={() => setShowRechazar(g)}
+                                  className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-red-500 hover:text-red-400 text-gray-400 px-2 py-1 rounded-lg transition-colors"
+                                >
+                                  ✗
+                                </button>
+                              )}
                               <button
                                 onClick={() => setShowEditarGasto(g)}
                                 className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-blue-500 hover:text-blue-400 text-gray-500 px-2 py-1 rounded-lg transition-colors flex items-center gap-0.5"

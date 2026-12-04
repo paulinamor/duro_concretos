@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-04 (sesión 04-b) — ✨ Caja Chica: re-aprobar gastos rechazados
+
+#### ✨ Mejora — botón ✓ disponible en gastos Rechazados
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Los botones de acción antes solo aparecían para estado "Revision". Ahora los gastos "Rechazados" muestran ✓ (re-aprobar) y ✏️ (editar). Los gastos "Aprobados" siguen sin botones. Versión: 1.9.8 → 1.9.9
+- **Horas estimadas:** 0.1 hr
+
+---
+
 ### 2026-12-04 (sesión 04-a) — ✨ Caja Chica: recarga automática de datos cada 30 s
 
 #### ✨ Mejora — sincronización automática sin botón
