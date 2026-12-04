@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-04 (sesión 04-d) — ✨ Caja Chica: botón eliminar gasto (solo admin)
+
+#### ✨ Mejora — admin puede eliminar gastos desde la tabla
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** Nuevo botón 🗑 (Trash2) visible solo para admin en cada fila. Pide confirmación antes de borrar. Elimina el documento de Firestore via `deleteDocument` y actualiza el estado local. Si falla, restaura el gasto en estado. Permite limpiar gastos con folios incorrectos y volver a darlos de alta para que los folios arranquen desde 001. Versión: 2.0.0 → 2.0.1
+- **Horas estimadas:** 0.2 hr
+
+---
+
 ### 2026-12-04 (sesión 04-c) — ✨ Caja Chica: mostrar quién y por qué rechazó un gasto
 
 #### ✨ Mejora — info de rechazo visible en la tabla

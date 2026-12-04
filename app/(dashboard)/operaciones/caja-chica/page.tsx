@@ -11,7 +11,7 @@ import ModuleLoading from "@/components/ModuleLoading";
 import StatusBadge from "@/components/StatusBadge";
 import FormModal from "@/components/FormModal";
 import AppSelect from "@/components/AppSelect";
-import { getCollectionDocs, upsertDocument, COLLECTIONS, getAllUserProfiles, UserProfile } from "@/lib/db";
+import { getCollectionDocs, upsertDocument, deleteDocument, COLLECTIONS, getAllUserProfiles, UserProfile } from "@/lib/db";
 import { filterByPlanta, getStoredSession } from "@/lib/auth";
 import { normalizeKey } from "@/lib/duplicateCheck";
 import DuplicateWarningModal from "@/components/DuplicateWarningModal";
@@ -857,6 +857,19 @@ export default function CajaChicaPage() {
     window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "warning", message: `Gasto ${showRechazar.folio} rechazado.` } }));
   }
 
+  async function handleEliminarGasto(gasto: GastoCajaChica) {
+    if (!confirm(`¿Eliminar el gasto ${gasto.folio} (${gasto.descripcion})? Esta acción no se puede deshacer.`)) return;
+    setGastos(prev => prev.filter(g => g.folio !== gasto.folio));
+    try {
+      await deleteDocument(COLLECTIONS.cajaChica, gasto.folio);
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: `Gasto ${gasto.folio} eliminado.` } }));
+    } catch (e) {
+      console.error(e);
+      setGastos(prev => [gasto, ...prev]);
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "Error al eliminar. Intenta de nuevo." } }));
+    }
+  }
+
   const hoy = todayCST().slice(0, 10);
 
   if (loading) return <ModuleLoading label="Cargando cajas…" />;
@@ -1650,31 +1663,42 @@ export default function CajaChicaPage() {
                           ) : <span className="text-gray-600 text-xs">—</span>}
                         </td>
                         <td className="px-3 py-2.5">
-                          {g.estado !== "Aprobado" && (
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() => handleAprobar(g)}
-                                title={g.estado === "Rechazado" ? "Re-aprobar gasto" : "Aprobar"}
-                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-green-500 hover:text-green-400 text-gray-300 px-2 py-1 rounded-lg transition-colors whitespace-nowrap"
-                              >
-                                ✓
-                              </button>
-                              {g.estado === "Revision" && (
+                          <div className="flex items-center gap-1">
+                            {g.estado !== "Aprobado" && (
+                              <>
                                 <button
-                                  onClick={() => setShowRechazar(g)}
-                                  className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-red-500 hover:text-red-400 text-gray-400 px-2 py-1 rounded-lg transition-colors"
+                                  onClick={() => handleAprobar(g)}
+                                  title={g.estado === "Rechazado" ? "Re-aprobar gasto" : "Aprobar"}
+                                  className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-green-500 hover:text-green-400 text-gray-300 px-2 py-1 rounded-lg transition-colors whitespace-nowrap"
                                 >
-                                  ✗
+                                  ✓
                                 </button>
-                              )}
+                                {g.estado === "Revision" && (
+                                  <button
+                                    onClick={() => setShowRechazar(g)}
+                                    className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-red-500 hover:text-red-400 text-gray-400 px-2 py-1 rounded-lg transition-colors"
+                                  >
+                                    ✗
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => setShowEditarGasto(g)}
+                                  className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-blue-500 hover:text-blue-400 text-gray-500 px-2 py-1 rounded-lg transition-colors flex items-center gap-0.5"
+                                >
+                                  <Pencil size={10} />
+                                </button>
+                              </>
+                            )}
+                            {isAdmin && (
                               <button
-                                onClick={() => setShowEditarGasto(g)}
-                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-blue-500 hover:text-blue-400 text-gray-500 px-2 py-1 rounded-lg transition-colors flex items-center gap-0.5"
+                                onClick={() => handleEliminarGasto(g)}
+                                title="Eliminar gasto"
+                                className="text-xs bg-[#1A1A1A] border border-[#3A3A3A] hover:border-red-800 hover:text-red-600 text-gray-700 px-2 py-1 rounded-lg transition-colors flex items-center"
                               >
-                                <Pencil size={10} />
+                                <Trash2 size={10} />
                               </button>
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );})}
