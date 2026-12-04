@@ -1624,10 +1624,22 @@ export default function CajaChicaPage() {
                               {new Date(g.aprobadoEn).toLocaleDateString("es-MX", { day: "2-digit", month: "short" })}
                             </p>
                           )}
-                          {g.estado === "Rechazado" && g.motivoRechazo && (
-                            <p className="text-red-500 text-xs mt-0.5 max-w-[120px] truncate" title={g.motivoRechazo}>
-                              {g.motivoRechazo}
-                            </p>
+                          {g.estado === "Rechazado" && (
+                            <div className="mt-0.5 space-y-0.5">
+                              <p className="text-red-400 text-xs max-w-[140px] truncate" title={g.motivoRechazo || "Sin motivo"}>
+                                {g.motivoRechazo || "Sin motivo"}
+                              </p>
+                              {g.rechazadoPor && (
+                                <p className="text-gray-500 text-[10px] truncate" title={`Rechazado por: ${g.rechazadoPor}`}>
+                                  por {g.rechazadoPor}
+                                </p>
+                              )}
+                              {g.rechazadoEn && (
+                                <p className="text-gray-600 text-[10px]">
+                                  {new Date(g.rechazadoEn).toLocaleDateString("es-MX", { day: "2-digit", month: "short" })}
+                                </p>
+                              )}
+                            </div>
                           )}
                         </td>
                         <td className="px-3 py-2.5">

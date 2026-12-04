@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-04 (sesión 04-c) — ✨ Caja Chica: mostrar quién y por qué rechazó un gasto
+
+#### ✨ Mejora — info de rechazo visible en la tabla
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** En la columna Estado de los gastos Rechazados ahora se muestra: motivo del rechazo (o "Sin motivo"), nombre de quien rechazó (`por [nombre]`) y fecha del rechazo. Versión: 1.9.9 → 2.0.0
+- **Horas estimadas:** 0.1 hr
+
+---
+
 ### 2026-12-04 (sesión 04-b) — ✨ Caja Chica: re-aprobar gastos rechazados
 
 #### ✨ Mejora — botón ✓ disponible en gastos Rechazados
