@@ -11,7 +11,7 @@ import ModuleLoading from "@/components/ModuleLoading";
 import StatusBadge from "@/components/StatusBadge";
 import FormModal from "@/components/FormModal";
 import AppSelect from "@/components/AppSelect";
-import { getCollectionDocs, upsertDocument, deleteDocument, COLLECTIONS, getAllUserProfiles, UserProfile } from "@/lib/db";
+import { getCollectionDocs, upsertDocument, deleteDocumentsByField, COLLECTIONS, getAllUserProfiles, UserProfile } from "@/lib/db";
 import { filterByPlanta, getStoredSession } from "@/lib/auth";
 import { normalizeKey } from "@/lib/duplicateCheck";
 import DuplicateWarningModal from "@/components/DuplicateWarningModal";
@@ -861,7 +861,8 @@ export default function CajaChicaPage() {
     if (!confirm(`¿Eliminar el gasto ${gasto.folio} (${gasto.descripcion})? Esta acción no se puede deshacer.`)) return;
     setGastos(prev => prev.filter(g => g.folio !== gasto.folio));
     try {
-      await deleteDocument(COLLECTIONS.cajaChica, gasto.folio);
+      // Borra TODOS los docs en Firestore con este folio (incluye IDs de timestamp legacy)
+      await deleteDocumentsByField(COLLECTIONS.cajaChica, "folio", gasto.folio);
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: `Gasto ${gasto.folio} eliminado.` } }));
     } catch (e) {
       console.error(e);

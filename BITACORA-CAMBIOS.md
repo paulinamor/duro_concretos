@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-04 (sesión 04-e) — 🐛 Caja Chica: gastos eliminados reaparecían tras auto-reload
+
+#### 🐛 Bug — docs legacy con ID de timestamp sobrevivían al borrar por folio
+- **Archivos:** `lib/db.ts`, `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** `deleteDocument(folio)` solo borraba el doc cuyo ID era el folio. Los docs legacy (creados antes del fix, con ID = timestamp y campo `folio`) sobrevivían y reaparecían en el auto-reload de 30s. Se agregó `deleteDocumentsByField` en `lib/db.ts` que hace query por campo y batch-delete de TODOS los docs que coinciden. `handleEliminarGasto` ahora usa esta función. Verificado con 8 pruebas en emulador Firebase (incluye escenario legacy + folio-id duplicado). Versión: 2.0.1 → 2.0.2
+- **Horas estimadas:** 1.5 hr
+
+---
+
 ### 2026-12-04 (sesión 04-d) — ✨ Caja Chica: botón eliminar gasto (solo admin)
 
 #### ✨ Mejora — admin puede eliminar gastos desde la tabla

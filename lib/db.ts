@@ -81,6 +81,22 @@ export async function deleteDocument(
   }).catch(() => {});
 }
 
+// Borra TODOS los documentos de una colección donde field == value (batch)
+export async function deleteDocumentsByField(
+  collectionName: string,
+  field: string,
+  value: unknown,
+): Promise<number> {
+  await authReady;
+  const ref  = collection(getDb(), collectionName);
+  const snap = await getDocs(query(ref, where(field, "==", value)));
+  if (snap.empty) return 0;
+  const batch = writeBatch(getDb());
+  snap.docs.forEach(d => batch.delete(d.ref));
+  await batch.commit();
+  return snap.docs.length;
+}
+
 // ---------- user profiles ----------
 
 export interface UserProfile {
