@@ -375,10 +375,8 @@ export default function CajaChicaPage() {
   const [cancelledRemisionIds, setCancelledRemisionIds] = useState<Set<string>>(new Set());
   const [remisionAnticipo, setRemisionAnticipo] = useState<Map<string, number>>(new Map());
 
-  const [reloading, setReloading] = useState(false);
-
   const loadData = async (soft = false) => {
-    if (!soft) setLoading(true); else setReloading(true);
+    if (!soft) setLoading(true);
     const myEmail = session?.email ?? "";
     try {
       const [configs, dists, gsts, recibos, salidas, users, salsCaja, remisiones] = await Promise.all([
@@ -426,11 +424,15 @@ export default function CajaChicaPage() {
       setCancelledRemisionIds(cancelledSet);
       setRemisionAnticipo(anticipoMap);
     } finally {
-      if (!soft) setLoading(false); else setReloading(false);
+      if (!soft) setLoading(false);
     }
   };
 
-  useEffect(() => { void loadData(); }, []);
+  useEffect(() => {
+    void loadData();
+    const timer = setInterval(() => void loadData(true), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // ── Caja Principal ─────────────────────────────────────────────────────────
 
@@ -868,14 +870,6 @@ export default function CajaChicaPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-gray-500 text-sm">Control de efectivo y gastos menores</p>
         <div className="flex gap-2">
-          <button
-            onClick={() => void loadData(true)}
-            disabled={reloading}
-            title="Recargar datos desde la base de datos"
-            className="flex items-center gap-1.5 bg-[#1A1A1A] border border-[#3A3A3A] hover:border-blue-500 text-gray-500 hover:text-blue-400 disabled:opacity-40 px-3 py-2 rounded-lg text-sm transition-colors"
-          >
-            <RefreshCw size={14} className={reloading ? "animate-spin" : ""} />
-          </button>
           {vistaActiva === "principal" ? (
             isAdmin && (
               <button

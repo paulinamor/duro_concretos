@@ -7,12 +7,12 @@
 
 ## Diciembre 2026
 
-### 2026-12-04 (sesión 04-a) — ✨ Caja Chica: botón de recarga de datos
+### 2026-12-04 (sesión 04-a) — ✨ Caja Chica: recarga automática de datos cada 30 s
 
-#### ✨ Mejora — botón Recargar para sincronizar con Firestore
+#### ✨ Mejora — sincronización automática sin botón
 - **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
-- **Descripción:** Extraída la lógica de carga en una función `loadData(soft?)`. El modo `soft=true` no muestra spinner de módulo (recarga silenciosa). Nuevo botón con icono RefreshCw en el header que llama `loadData(true)`, con estado `reloading` que hace girar el ícono. Resuelve el problema de saldos desactualizados cuando dos usuarios trabajan en la misma sesión. Versión: 1.9.6 → 1.9.7
-- **Horas estimadas:** 0.25 hr
+- **Descripción:** Extraída la lógica de carga en `loadData(soft?)`. El modo `soft=true` recarga silenciosamente sin spinner. `useEffect` lanza la carga inicial y luego un `setInterval` de 30 s que llama `loadData(true)` y se limpia al desmontar. Resuelve saldos desactualizados en uso multi-sesión sin requerir acción manual. Versión: 1.9.7 → 1.9.8
+- **Horas estimadas:** 0.2 hr
 
 ---
 
