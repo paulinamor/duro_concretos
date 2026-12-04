@@ -7,6 +7,15 @@
 
 ## Diciembre 2026
 
+### 2026-12-03 (sesión 03-f) — 🐛 Caja Chica: gastos nuevos sobrescriben existentes
+
+#### 🐛 Bug — folio secuencial usaba conteo en lugar del máximo
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** `folioSecuencial()` generaba el siguiente número con `enMes.length + 1` (conteo de gastos en el mes). Tras la deduplicación, el conteo visible era menor al real (ej. 4 en lugar de 6), produciendo un folio ya existente (ej. ERI-2612-005). Al guardar con ese folio como docID, `upsertDocument` sobreescribía el gasto existente silenciosamente. Corregido a `Math.max(seq existentes) + 1`, que respeta huecos y no depende del conteo. Versión: 1.9.5 → 1.9.6
+- **Horas estimadas:** 0.25 hr
+
+---
+
 ### 2026-12-03 (sesión 03-e) — 🔧 Caja Chica: descripción truncada y filas muy altas
 
 #### 🔧 Ajuste — descripción más ancha, botones de acción horizontales, filas más compactas

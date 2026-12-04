@@ -296,8 +296,13 @@ function folioSecuencial(caja: CajaChicaConfig | undefined, gastosDeCaja: GastoC
   const enMes  = gastosDeCaja.filter(g => {
     const partes = g.fecha.split("/"); // DD/MM/YYYY
     return partes.length === 3 ? `${partes[2]}-${partes[1]}` === mes : false;
-  }).length;
-  return `${prefix}-${yyMM}-${String(enMes + 1).padStart(3, "0")}`;
+  });
+  // Usar el máximo secuencial ya usado para evitar colisiones aunque haya huecos
+  const maxSeq = enMes.reduce((max, g) => {
+    const seq = parseInt(g.folio.split("-").pop() ?? "0", 10);
+    return isNaN(seq) ? max : Math.max(max, seq);
+  }, 0);
+  return `${prefix}-${yyMM}-${String(maxSeq + 1).padStart(3, "0")}`;
 }
 
 function exportCSV(gastos: GastoCajaChica[], nombre: string) {
