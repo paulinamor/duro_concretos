@@ -13,6 +13,7 @@ import { getCollectionDocs, getDocument, upsertDocument, deleteDocument, COLLECT
 import { useCollectionRaw } from "@/lib/useCollection";
 import { withPlantaTag, filterByPlanta, getStoredSession, DEVELOPER_EMAIL } from "@/lib/auth";
 import { REGIMEN_FISCAL, USO_CFDI } from "@/lib/sat-catalogs";
+import PlantaRequired from "@/components/PlantaRequired";
 import type { EmitirComplementoInput } from "@/lib/facturama";
 
 // ─── Catálogos SAT ────────────────────────────────────────────────────────────
@@ -2598,12 +2599,17 @@ export default function FacturacionPage() {
                 className="bg-[#242424] border border-[#3A3A3A] rounded-xl pl-8 pr-4 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#CC2229] w-64 transition-colors"
               />
             </div>
-            <button
-              onClick={() => setDrawerOpen(true)}
-              className="flex items-center gap-2 rounded-xl bg-[#CC2229] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#a81b21] transition-colors"
-            >
-              <Plus size={15} /> Emitir CFDI
-            </button>
+            <PlantaRequired>
+              {(ok) => (
+                <button
+                  onClick={() => { if (ok) setDrawerOpen(true); }}
+                  disabled={!ok}
+                  className="flex items-center gap-2 rounded-xl bg-[#CC2229] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#a81b21] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Plus size={15} /> Emitir CFDI
+                </button>
+              )}
+            </PlantaRequired>
           </div>
         )}
       </div>

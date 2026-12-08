@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
-  ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Info, Link as LinkIcon, Pencil, Printer, Save, Search, Settings, Trash2, X,
+  Camera, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Info, Link as LinkIcon, Pencil, Printer, Save, Search, Settings, Trash2, X,
 } from "lucide-react";
 import Link from "next/link";
 import KPICard from "@/components/KPICard";
@@ -53,6 +53,7 @@ export interface RemisionDespacho {
   montoPagado?: number;
   fechaPago?: string;
   metodoPago?: string;
+  fotoRemision?: string;
 }
 
 interface EmpresaInfo {
@@ -77,6 +78,24 @@ const lbl = "block text-[10px] font-semibold uppercase tracking-widest text-gray
 const inp = "w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-gray-900 text-sm placeholder-gray-400 focus:outline-none focus:border-[#CC2229]/60 focus:ring-1 focus:ring-[#CC2229]/20 transition-colors";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function comprimirImagen(file: File, maxDim = 1200, quality = 0.72): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+      const canvas = document.createElement("canvas");
+      canvas.width  = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Error al cargar imagen")); };
+    img.src = url;
+  });
+}
 
 function isoToDisplay(iso: string) {
   const [y, m, d] = iso.split("-");
@@ -633,6 +652,9 @@ export default function RemisionesPage() {
   const [empresaModal, setEmpresaModal] = useState(false);
   const [empresaForm, setEmpresaForm] = useState<EmpresaInfo>(EMPRESA_DEFAULT);
   const [savingEmpresa, setSavingEmpresa] = useState(false);
+  const [fotoModal, setFotoModal] = useState<RemisionDespacho | null>(null);
+  const [fotoSaving, setFotoSaving] = useState(false);
+  const fotoFileRef = useRef<HTMLInputElement>(null);
 
   const defaultPlanta = useMemo((): "Allende" | "Pesquería" => {
     const ap = getActivePlanta();
@@ -770,6 +792,41 @@ export default function RemisionesPage() {
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Datos de empresa actualizados." } }));
     } finally {
       setSavingEmpresa(false);
+    }
+  }
+
+  async function handleSaveFoto(file: File) {
+    if (!fotoModal?.id) return;
+    setFotoSaving(true);
+    try {
+      const base64 = await comprimirImagen(file);
+      await upsertDocument(COLLECTIONS.remisiones, fotoModal.id, { fotoRemision: base64 } as Parameters<typeof upsertDocument>[2]);
+      const updated = { ...fotoModal, fotoRemision: base64 };
+      setRemisiones((prev) => prev.map((r) => r.id === fotoModal.id ? updated : r));
+      setFotoModal(updated);
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Foto guardada en la remisión." } }));
+    } catch (e) {
+      console.error(e);
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "Error al guardar la foto." } }));
+    } finally {
+      setFotoSaving(false);
+    }
+  }
+
+  async function handleRemoveFoto() {
+    if (!fotoModal?.id) return;
+    setFotoSaving(true);
+    try {
+      await upsertDocument(COLLECTIONS.remisiones, fotoModal.id, { fotoRemision: null } as Parameters<typeof upsertDocument>[2]);
+      const updated = { ...fotoModal, fotoRemision: undefined };
+      setRemisiones((prev) => prev.map((r) => r.id === fotoModal.id ? updated : r));
+      setFotoModal(updated);
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Foto eliminada." } }));
+    } catch (e) {
+      console.error(e);
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "Error al eliminar la foto." } }));
+    } finally {
+      setFotoSaving(false);
     }
   }
 
@@ -1013,6 +1070,14 @@ export default function RemisionesPage() {
                         <Printer size={15} />
                       </button>
                       <button
+                        onClick={() => setFotoModal(r)}
+                        title={r.fotoRemision ? "Ver/cambiar foto de remisión" : "Adjuntar foto de remisión"}
+                        className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${r.fotoRemision ? "text-teal-400 hover:text-teal-300 hover:bg-teal-500/10" : "text-gray-500 hover:text-white hover:bg-white/10"}`}
+                      >
+                        <Camera size={15} />
+                        {r.fotoRemision && <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-teal-400" />}
+                      </button>
+                      <button
                         onClick={() => setDeleteTarget(r)}
                         title="Eliminar remisión"
                         className="p-1.5 text-gray-500 hover:text-[#CC2229] hover:bg-[#CC2229]/10 rounded-lg transition-colors cursor-pointer"
@@ -1134,6 +1199,77 @@ export default function RemisionesPage() {
                 <Save size={14} />
                 {savingEmpresa ? "Guardando…" : "Guardar"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Foto remisión modal ──────────────────────────────────────────────── */}
+      <input
+        ref={fotoFileRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleSaveFoto(f); e.target.value = ""; }}
+      />
+      {fotoModal && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center">
+          <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setFotoModal(null)} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden" style={{ colorScheme: "light" }}>
+            <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50">
+                <Camera size={17} className="text-teal-600" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">Foto de remisión</h2>
+                <p className="text-xs text-gray-500">Remisión #{fotoModal.noRemision} · {fotoModal.cliente}</p>
+              </div>
+              <button onClick={() => setFotoModal(null)} className="ml-auto p-2 rounded-xl text-gray-400 hover:bg-gray-100 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="px-5 py-5">
+              {fotoModal.fotoRemision ? (
+                <div className="space-y-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={fotoModal.fotoRemision}
+                    alt={`Foto remisión ${fotoModal.noRemision}`}
+                    className="w-full rounded-xl border border-gray-200 object-contain max-h-72"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => fotoFileRef.current?.click()}
+                      disabled={fotoSaving}
+                      className="flex-1 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      Reemplazar foto
+                    </button>
+                    <button
+                      onClick={handleRemoveFoto}
+                      disabled={fotoSaving}
+                      className="py-2.5 px-4 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => fotoFileRef.current?.click()}
+                  disabled={fotoSaving}
+                  className="w-full flex flex-col items-center justify-center gap-3 py-10 border-2 border-dashed border-gray-200 rounded-xl text-gray-400 hover:border-teal-400 hover:text-teal-500 hover:bg-teal-50/40 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Camera size={28} />
+                  <span className="text-sm font-medium">Tomar foto o seleccionar archivo</span>
+                  <span className="text-xs text-gray-400">JPG, PNG — se comprime automáticamente</span>
+                </button>
+              )}
+              {fotoSaving && (
+                <p className="text-center text-xs text-gray-500 mt-3">Guardando…</p>
+              )}
             </div>
           </div>
         </div>

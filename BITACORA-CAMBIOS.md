@@ -7,6 +7,27 @@
 
 ## Diciembre 2026
 
+### 2026-12-08 (sesión 06-a) — ✨ Remisiones: adjuntar foto a cada remisión
+
+#### ✨ Mejora — foto anclada a la remisión
+- **Archivo:** `app/(dashboard)/ventas/remisiones/page.tsx`
+- **Descripción:** Se agregó la capacidad de adjuntar una foto (comprovante físico de entrega) a cada remisión. Cambios: (1) `fotoRemision?: string` añadido a la interfaz `RemisionDespacho`; (2) función `comprimirImagen` duplicada de caja-chica (canvas base64, maxDim=1200, quality=0.72); (3) botón `Camera` en cada fila de la tabla — se tinta en teal con punto indicador si ya tiene foto; (4) modal `FotoRemisionModal` inline con vista de la foto actual, botón "Reemplazar foto", botón "Eliminar", y drop-zone para subir nueva foto con `capture="environment"` para cámara móvil; (5) `handleSaveFoto` y `handleRemoveFoto` que persisten en Firestore via `upsertDocument`. Las fotos se almacenan como base64 directamente en el documento de Firestore (sin Firebase Storage). Probado con 18/18 tests en emulador. Versión: 2.1.0 → 2.2.0
+- **Horas estimadas:** 1.5 hr
+
+---
+
+### 2026-12-05 (sesión 05-a) — ✨ Selector de planta: consistencia en todos los módulos
+
+#### ✨ Mejora — PlantaRequired en módulos que guardan registros con planta
+- **Archivos:**
+  - `app/(dashboard)/ventas/productos/page.tsx`
+  - `app/(dashboard)/facturacion/page.tsx`
+  - `app/(dashboard)/finanzas/cobros/page.tsx`
+- **Descripción:** Auditoría completa de los 47 módulos del ERP respecto al selector de planta. Se identificaron los módulos que guardan datos con planta via `withPlantaTag` pero no tenían un gate visual. Se agregó `PlantaRequired` al botón de guardado en 3 módulos: "Nuevo producto" (ventas/productos), "Emitir CFDI" (facturacion), "Registrar pago" (finanzas/cobros). En cobros: el gate está en el botón de guardado final (NuevoPagoView) y no en el botón de navegación, además se unificó el label de "Crear Pago" a "Registrar pago" para consistencia. Cuando plantaActiva="Todas", el botón queda deshabilitado y se muestra un banner ámbar. El selector global en el header cubre todos los módulos de solo lectura. Versión: 2.0.4 → 2.1.0
+- **Horas estimadas:** 2.0 hr
+
+---
+
 ### 2026-12-04 (sesión 04-g) — ✨ Caja Chica: nuevas categorías "Gastos Varios" y "Materias Primas"
 
 #### ✨ Mejora — categorías disponibles en el formulario de gasto

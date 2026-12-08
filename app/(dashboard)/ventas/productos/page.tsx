@@ -7,6 +7,7 @@ import { upsertDocument, deleteDocument, COLLECTIONS } from "@/lib/db";
 import { withPlantaTag, getStoredSession } from "@/lib/auth";
 import { useCollectionWithLoading } from "@/lib/useCollection";
 import { useConfirmDelete } from "@/lib/delete-context";
+import PlantaRequired from "@/components/PlantaRequired";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -365,13 +366,18 @@ export default function ProductosPage() {
         </button>
 
 
-        <button
-          onClick={() => { setEditTarget(null); setModalOpen(true); }}
-          className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold bg-[#CC2229] hover:bg-[#B01E24] text-white rounded-xl transition-colors shadow-lg shadow-[#CC2229]/20 cursor-pointer whitespace-nowrap"
-        >
-          <Plus size={14} />
-          Nuevo producto
-        </button>
+        <PlantaRequired>
+          {(ok) => (
+            <button
+              onClick={() => { if (ok) { setEditTarget(null); setModalOpen(true); } }}
+              disabled={!ok}
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold bg-[#CC2229] hover:bg-[#B01E24] text-white rounded-xl transition-colors shadow-lg shadow-[#CC2229]/20 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Plus size={14} />
+              Nuevo producto
+            </button>
+          )}
+        </PlantaRequired>
       </div>
 
       {importMsg && (

@@ -12,6 +12,7 @@ import { currency } from "@/lib/formatters";
 import { filterByPlanta, withPlantaTag, getStoredSession } from "@/lib/auth";
 import { todayCST } from "@/lib/dateUtils";
 import { notificarAutorizadores } from "@/lib/notificaciones";
+import PlantaRequired from "@/components/PlantaRequired";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -2059,16 +2060,20 @@ function NuevoPagoView({ clientesList, progs, prefillClienteId, prefillClienteNo
 
         {err && <p className="text-xs text-[#CC2229] font-medium">{err}</p>}
 
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          <button onClick={onBack}
-            className="py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 cursor-pointer transition-colors font-medium">
-            Cancelar
-          </button>
-          <button onClick={handleSave} disabled={saving}
-            className="py-2.5 rounded-xl bg-[#CC2229] text-white text-sm font-semibold hover:bg-[#B01E24] disabled:opacity-60 cursor-pointer transition-colors">
-            {saving ? "Guardando…" : "Crear Pago"}
-          </button>
-        </div>
+        <PlantaRequired>
+          {(ok) => (
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button onClick={onBack}
+                className="py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 cursor-pointer transition-colors font-medium">
+                Cancelar
+              </button>
+              <button onClick={handleSave} disabled={saving || !ok}
+                className="py-2.5 rounded-xl bg-[#CC2229] text-white text-sm font-semibold hover:bg-[#B01E24] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer transition-colors">
+                {saving ? "Guardando…" : "Registrar pago"}
+              </button>
+            </div>
+          )}
+        </PlantaRequired>
       </div>
     </div>
   );
