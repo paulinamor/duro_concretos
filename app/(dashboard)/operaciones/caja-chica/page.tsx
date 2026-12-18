@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePlantaSync } from "@/lib/usePlantaSync";
 import {
   AlertTriangle, Archive, ArrowLeftRight, ArrowRight, Camera, CheckCircle2, Clock, Download,
   Edit2, FileText, Loader2, Pencil, Plus, Receipt, RefreshCw, RotateCcw, Search, Settings,
@@ -12,9 +13,10 @@ import StatusBadge from "@/components/StatusBadge";
 import FormModal from "@/components/FormModal";
 import AppSelect from "@/components/AppSelect";
 import { getCollectionDocs, upsertDocument, deleteDocumentsByField, COLLECTIONS, getAllUserProfiles, UserProfile } from "@/lib/db";
-import { filterByPlanta, getStoredSession } from "@/lib/auth";
+import { filterByPlanta, getCapturePlanta, getStoredSession } from "@/lib/auth";
 import { normalizeKey } from "@/lib/duplicateCheck";
 import DuplicateWarningModal from "@/components/DuplicateWarningModal";
+import FotoUpload from "@/components/FotoUpload";
 import { todayCST } from "@/lib/dateUtils";
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend,
@@ -78,6 +80,7 @@ interface GastoCajaChica {
   estado: EstadoGasto;
   cajaId?: string;
   fotoBase64?: string;
+  planta?: string;
   // Rastreo completo
   creadoEn: string;
   aprobadoEn?: string;
@@ -149,7 +152,6 @@ function GastoDrawer({ open, onClose, onSave, hoy }: {
   const [foto, setFoto]         = useState("");
   const [fotoErr, setFotoErr]   = useState("");
   const [saving, setSaving]     = useState(false);
-  const fileRef                 = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -177,7 +179,7 @@ function GastoDrawer({ open, onClose, onSave, hoy }: {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end sm:flex-row sm:justify-end">
-      <div className="fixed inset-0 bg-black/60" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/60" />
       <aside className="relative w-full sm:w-[480px] max-w-full bg-white flex flex-col shadow-2xl sm:border-l border-t border-gray-200 rounded-t-2xl sm:rounded-none max-h-[92svh] sm:max-h-full sm:h-full overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-white">
           <div className="flex items-center gap-3">
@@ -199,24 +201,25 @@ function GastoDrawer({ open, onClose, onSave, hoy }: {
             {foto ? (
               <div className="relative rounded-xl overflow-hidden border border-gray-200">
                 <img src={foto} alt="Ticket" className="w-full max-h-56 object-contain bg-gray-50" />
-                <button onClick={() => { setFoto(""); setTimeout(() => fileRef.current?.click(), 50); }}
-                  className="absolute bottom-2 right-2 bg-white/90 backdrop-blur-sm text-gray-700 text-xs px-3 py-1.5 rounded-lg border border-gray-200 shadow flex items-center gap-1.5 cursor-pointer hover:bg-gray-50 transition-colors">
-                  <Camera size={12} /> Cambiar foto
-                </button>
+                <div className="mt-2">
+                  <FotoUpload
+                    onFile={(f) => { const r = new FileReader(); r.onload = (e) => setFoto(e.target?.result as string); r.readAsDataURL(f); }}
+                    capture="environment"
+                    hint="Reemplazar foto del ticket"
+                    listenPaste={true}
+                  />
+                </div>
               </div>
             ) : (
-              <button type="button" onClick={() => fileRef.current?.click()}
-                className={`w-full flex flex-col items-center justify-center gap-3 py-9 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${
-                  fotoErr ? "border-red-400 bg-red-50" : "border-gray-300 hover:border-[#CC2229] hover:bg-gray-50"
-                }`}>
-                <Camera size={30} className={fotoErr ? "text-red-400" : "text-gray-300"} />
-                <div className="text-center">
-                  <p className={`font-semibold text-sm ${fotoErr ? "text-red-500" : "text-gray-600"}`}>{fotoErr || "Tomar foto del ticket"}</p>
-                  <p className="text-gray-400 text-xs mt-0.5">Se abrirá la cámara de tu celular</p>
-                </div>
-              </button>
+              <div className={fotoErr ? "ring-2 ring-red-400 rounded-xl" : ""}>
+                <FotoUpload
+                  onFile={(f) => { const r = new FileReader(); r.onload = (e) => setFoto(e.target?.result as string); r.readAsDataURL(f); }}
+                  capture="environment"
+                  hint={fotoErr || "Foto del ticket (obligatoria)"}
+                  listenPaste={true}
+                />
+              </div>
             )}
-            <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFile} />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -323,6 +326,7 @@ function exportCSV(gastos: GastoCajaChica[], nombre: string) {
 // ─── Componente ───────────────────────────────────────────────────────────────
 
 export default function CajaChicaPage() {
+  const syncKey = usePlantaSync();
   const [cajasConfig, setCajasConfig]         = useState<CajaChicaConfig[]>([]);
   const [distribuciones, setDistribuciones]   = useState<DistribucionCaja[]>([]);
   const [gastos, setGastos]                   = useState<GastoCajaChica[]>([]);
@@ -432,7 +436,7 @@ export default function CajaChicaPage() {
     void loadData();
     const timer = setInterval(() => void loadData(true), 30_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [syncKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Caja Principal ─────────────────────────────────────────────────────────
 
@@ -812,6 +816,7 @@ export default function CajaChicaPage() {
       cajaId:            vistaActiva,
       fotoBase64:        data.foto || undefined,
       creadoEn:          isoNow(),
+      planta:            getCapturePlanta(),
     };
 
     setGastos(prev => [newGasto, ...prev.filter(g => g.folio !== folio)]);

@@ -343,7 +343,7 @@ function EntradaDrawer({ open, onClose, onSave, remisionesDespacho, almacenMater
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Cerrar" />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Cerrar" />
       <div className="relative ml-auto flex h-full w-full max-w-lg flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden">
         <div className="flex items-center gap-3 border-b border-gray-100 px-6 py-4 shrink-0">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600"><ArrowDownToLine size={18} /></div>
@@ -625,7 +625,7 @@ function ExistenciaModal({ open, onClose, periodo, planta, current, onSave }: {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Cerrar" />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Cerrar" />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 shrink-0">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#CC2229]/10 text-[#CC2229]"><Package size={18} /></div>
@@ -715,7 +715,7 @@ function EditInventarioModal({ open, onClose, entry, onSubmit }: {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Cerrar" />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Cerrar" />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 shrink-0">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600"><Shield size={18} /></div>
@@ -833,7 +833,7 @@ function TraspasoDrawer({
 
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm cursor-default" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm cursor-default" />
       <div className="relative ml-auto flex h-full w-full max-w-md flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center gap-3 border-b border-gray-100 px-6 py-4 shrink-0">
@@ -966,7 +966,7 @@ function PagoDrawer({ open, onClose, onSave }: {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="relative ml-auto flex h-full w-full max-w-sm flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden">
         <div className="flex items-center gap-3 border-b border-gray-100 px-6 py-4 shrink-0">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600"><Wallet size={18} /></div>

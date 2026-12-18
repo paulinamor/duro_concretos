@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { usePlantaSync } from "@/lib/usePlantaSync";
 import {
   AlertTriangle,
   Banknote,
@@ -90,6 +91,7 @@ const MES_LABELS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep
 
 export default function DashboardPage() {
   const router = useRouter();
+  const syncKey = usePlantaSync();
   const [progs, setProgs] = useState<Programacion[]>([]);
   const [recibos, setRecibos] = useState<Recibo[]>([]);
   const [cxc, setCxc] = useState<Cuenta[]>([]);
@@ -126,7 +128,7 @@ export default function DashboardPage() {
       setUnidades(filterByPlanta(u));
       setLoading(false);
     });
-  }, []);
+  }, [syncKey]);
 
   // ─── KPIs del mes ──────────────────────────────────────────────────────────
   // progsDelMes: todas las programaciones del mes (para cobrado y conteos)
@@ -415,7 +417,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Hero KPIs */}
-          <div className="grid grid-cols-3 gap-3 max-w-[520px]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-[520px]">
             <div className="rounded-xl px-4 py-3.5" style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.10)" }}>
               <p className="text-[10px] font-bold tracking-widest uppercase" style={{ color: "#fca5a5" }}>Coladas hoy</p>
               <p className="text-3xl font-bold mt-1" style={{ color: "#ffffff" }}>{coladasHoy}</p>

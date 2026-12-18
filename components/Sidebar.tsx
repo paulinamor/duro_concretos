@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   BarChart3,
@@ -261,6 +261,7 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
+  const router = useRouter();
   const [session, setSession]           = useState<ReturnType<typeof getStoredSession>>(null);
   const [activePlanta, setActivePlantaState] = useState<Planta>("Todas");
   const [statuses, setStatuses]         = useState<Record<string, ModuleStatus>>(MODULE_STATUS_DEFAULTS);
@@ -302,7 +303,8 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
   function handlePlantaChange(p: Planta) {
     setActivePlanta(p);
     setActivePlantaState(p);
-    window.location.reload();
+    window.dispatchEvent(new Event("duro:session-updated"));
+    router.refresh();
   }
 
   async function handleStatusChange(href: string, next: ModuleStatus) {
@@ -368,41 +370,71 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         </div>
       </div>
 
-      {/* Planta switcher */}
-      {canSwitchPlanta ? (
-        <div className={`relative shrink-0 pb-3 ${collapsed ? "px-2" : "px-4"}`}>
-          {!collapsed && (
-            <p className="text-[0.6rem] font-bold uppercase tracking-[0.2em] text-slate-500 mb-1.5 px-0.5">
+      {/* Planta activa — card */}
+      <div className={`relative shrink-0 ${collapsed ? "px-2 pb-2" : "px-3 pb-3"}`}>
+        {!collapsed && (
+          <div style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: 12, padding: "10px 12px" }}>
+            <p style={{ fontSize: "0.6rem", fontWeight: 700, letterSpacing: "0.16em", textTransform: "uppercase", color: "rgb(100 116 139)", marginBottom: 8 }}>
               Planta activa
             </p>
-          )}
-          <div className={`flex ${collapsed ? "flex-col" : "flex-row"} gap-1`}>
-            {(["Allende", "Pesquería", "Todas"] as Planta[]).map((p) => (
+            {canSwitchPlanta ? (
+              <div style={{ display: "flex", gap: 4 }}>
+                {(["Allende", "Pesquería", "Todas"] as Planta[]).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => handlePlantaChange(p)}
+                    style={{
+                      flex: 1, borderRadius: 8, paddingTop: 6, paddingBottom: 6,
+                      fontSize: 11, fontWeight: 700, cursor: "pointer", border: "none",
+                      background: activePlanta === p ? "#CC2229" : "rgba(255,255,255,0.05)",
+                      color: activePlanta === p ? "#fff" : "rgb(148 163 184)",
+                      transition: "background 0.15s",
+                    }}
+                  >
+                    {p === "Pesquería" ? "Pesq." : p}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Building2 size={13} style={{ color: "#CC2229", flexShrink: 0 }} />
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>{session?.planta}</span>
+              </div>
+            )}
+            {activePlanta !== "Todas" && (
+              <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%", background: "#CC2229" }} />
+                <span style={{ fontSize: "0.65rem", fontWeight: 600, color: "rgba(255,255,255,0.55)" }}>
+                  Viendo: {activePlanta}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+        {collapsed && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            {canSwitchPlanta ? (["Allende", "Pesquería", "Todas"] as Planta[]).map((p) => (
               <button
                 key={p}
                 onClick={() => handlePlantaChange(p)}
-                title={collapsed ? p : undefined}
-                className={`rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                  collapsed ? "py-1.5 px-0 w-full text-center" : "flex-1 py-1.5"
-                } ${
-                  activePlanta === p
-                    ? "bg-[#CC2229] text-white"
-                    : "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"
-                }`}
+                title={p}
+                style={{
+                  width: "100%", borderRadius: 8, paddingTop: 6, paddingBottom: 6,
+                  fontSize: 10, fontWeight: 700, cursor: "pointer", border: "none", textAlign: "center",
+                  background: activePlanta === p ? "#CC2229" : "rgba(255,255,255,0.05)",
+                  color: activePlanta === p ? "#fff" : "rgb(148 163 184)",
+                }}
               >
-                {collapsed ? p[0] : p}
+                {p[0]}
               </button>
-            ))}
+            )) : (
+              <div title={session?.planta ?? ""} style={{ display: "flex", justifyContent: "center" }}>
+                <Building2 size={16} style={{ color: "#CC2229" }} />
+              </div>
+            )}
           </div>
-        </div>
-      ) : (
-        !collapsed && (
-          <div className="relative shrink-0 pb-3 px-5 flex items-center gap-2">
-            <Building2 size={13} className="text-[#CC2229] shrink-0" />
-            <span className="text-xs text-white font-semibold">Planta {session?.planta}</span>
-          </div>
-        )
-      )}
+        )}
+      </div>
 
       {/* Nav */}
       <nav className={`relative flex-1 overflow-y-auto pb-4 ${collapsed ? "px-2.5" : "px-3"}`}>

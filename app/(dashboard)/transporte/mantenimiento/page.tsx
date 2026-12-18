@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { usePlantaSync } from "@/lib/usePlantaSync";
 import {
   AlertTriangle,
   Camera,
@@ -26,6 +27,7 @@ import {
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { storage } from "@/lib/firebase";
 import AppSelect from "@/components/AppSelect";
+import FotoUpload from "@/components/FotoUpload";
 import KPICard from "@/components/KPICard";
 import { filterByPlanta, withPlantaTag } from "@/lib/auth";
 import { COLLECTIONS, deleteDocument, getCollectionDocs, upsertDocument } from "@/lib/db";
@@ -532,20 +534,16 @@ function PhotoUploadArea({
           ))}
         </div>
       )}
-      <label className={`flex items-center gap-2 px-3 py-2.5 border-2 border-dashed border-gray-200 rounded-xl text-sm text-gray-500 hover:border-[#CC2229]/40 hover:text-[#CC2229] transition-colors cursor-pointer ${uploading ? "opacity-50 pointer-events-none" : ""}`}>
-        {uploading ? (
-          <><span className="h-4 w-4 rounded-full border-2 border-gray-300 border-t-[#CC2229] animate-spin" /> Subiendo…</>
-        ) : (
-          <><ImagePlus size={16} /> Agregar fotos</>
-        )}
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          onChange={(e) => e.target.files && onUpload(e.target.files)}
-        />
-      </label>
+      <FotoUpload
+        disabled={uploading}
+        hint={uploading ? "Subiendo…" : "Arrastra, pega o haz clic · JPG, PNG"}
+        onFile={(f) => {
+          const dt = new DataTransfer();
+          dt.items.add(f);
+          onUpload(dt.files);
+        }}
+        listenPaste={false}
+      />
     </div>
   );
 }
@@ -750,7 +748,7 @@ function RegistroDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div className="relative ml-auto flex h-full w-full max-w-lg flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden" style={{ colorScheme: 'light' }}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4 shrink-0">
@@ -1083,6 +1081,7 @@ function RegistroDrawer({
 // ─── Page ──────────────────────────────────────────────────────────────────────
 
 export default function MantenimientoPage() {
+  const syncKey = usePlantaSync();
   const [unidades, setUnidades] = useState<Unidad[]>([]);
   const [eventos, setEventos] = useState<Evento[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1151,7 +1150,7 @@ export default function MantenimientoPage() {
       setLoading(false);
     }
     load();
-  }, []);
+  }, [syncKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const samsaraNameByUnidad = useMemo(() => {
     const map = new Map<string, string>();
@@ -1469,8 +1468,8 @@ export default function MantenimientoPage() {
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red-400" />Falla</span>
             </div>
           </div>
-          <div>
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[700px]">
               <thead>
                 <tr className="bg-[#1A1A1A]">
                   {[

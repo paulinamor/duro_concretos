@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePlantaSync } from "@/lib/usePlantaSync";
 import {
   AlertCircle, Camera, Download, ExternalLink, FileSpreadsheet, FileText,
   HardHat, Loader2, Paperclip, Pencil, Plus, Search, Settings2, Trash2,
@@ -135,7 +136,7 @@ function EmpleadoProfile({ op, onClose, onEdit }: { op: Operador; onClose: () =>
 
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="relative ml-auto flex h-full w-full max-w-lg flex-col bg-white shadow-2xl overflow-hidden" style={{ colorScheme: 'light' }}>
 
         {/* Header con foto */}
@@ -327,9 +328,7 @@ function EmpleadoDrawer({ open, editing, onClose, onSave, puestosList }: {
 
   const opId = editing?.id ?? `OP-${Date.now()}`;
 
-  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadPhoto = async (file: File) => {
     setUploadingPhoto(true);
     try {
       const path = `operadores/${opId}/foto`;
@@ -343,6 +342,25 @@ function EmpleadoDrawer({ open, editing, onClose, onSave, puestosList }: {
       setUploadingPhoto(false);
       if (photoInputRef.current) photoInputRef.current.value = "";
     }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const item = Array.from(e.clipboardData?.items ?? []).find((i) => i.type.startsWith("image/"));
+      if (!item) return;
+      const file = item.getAsFile();
+      if (file) void uploadPhoto(file);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, opId]);
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadPhoto(file);
   };
 
   const handleDocChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -381,7 +399,7 @@ function EmpleadoDrawer({ open, editing, onClose, onSave, puestosList }: {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="relative ml-auto flex h-full w-full max-w-lg flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden" style={{ colorScheme: 'light' }}>
 
         {/* Header */}
@@ -604,6 +622,7 @@ function EmpleadoDrawer({ open, editing, onClose, onSave, puestosList }: {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function EmpleadosPage() {
+  const syncKey = usePlantaSync();
   const [operadores, setOperadores] = useState<Operador[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingLong, setLoadingLong] = useState(false);
@@ -641,7 +660,7 @@ export default function EmpleadosPage() {
       setLoading(false);
     }, plantaQ);
     return unsub;
-  }, []);
+  }, [syncKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtered = useMemo(() => operadores.filter((op) => {
     const matchQuery = matchesQuery(query, [op.nombre, op.apodo, op.puesto, op.rfc, op.curp, op.noSeguroSocial]);

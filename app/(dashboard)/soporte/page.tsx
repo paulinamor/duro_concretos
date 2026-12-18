@@ -6,6 +6,7 @@ import {
   CircleDot, Clock, HelpCircle, ImagePlus, MessageSquarePlus, Plus,
   Send, Sparkles, Tag, Ticket, X,
 } from "lucide-react";
+import FotoUpload from "@/components/FotoUpload";
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { storage } from "@/lib/firebase";
 import {
@@ -200,7 +201,6 @@ function NuevoTicketDrawer({
   const [sysInfo,  setSysInfo]  = useState<Record<string, string>>({});
   const [saving,   setSaving]   = useState(false);
   const [error,    setError]    = useState("");
-  const fileInputRef            = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -229,10 +229,12 @@ function NuevoTicketDrawer({
   async function handleSave() {
     if (!titulo.trim()) { setError("El título es obligatorio."); return; }
     if (!desc.trim())   { setError("La descripción es obligatoria."); return; }
+    setError("");
     setSaving(true);
     try {
       const tempId   = newId();
-      const adjuntos = await uploadAttachments(files, tempId);
+      let adjuntos: string[] = [];
+      try { adjuntos = await uploadAttachments(files, tempId); } catch { /* continúa sin adjuntos */ }
       await onSave({
         tipo,
         titulo:      titulo.trim(),
@@ -248,14 +250,20 @@ function NuevoTicketDrawer({
         ruta:        window.location.pathname,
       } as Omit<TicketDoc, "id">);
       onClose();
-    } finally { setSaving(false); }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("[soporte] error al guardar ticket:", msg);
+      setError("Error al guardar el ticket. Intenta de nuevo.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl overflow-hidden" style={{ colorScheme: "light" }}>
 
         {/* Header */}
@@ -373,35 +381,32 @@ function NuevoTicketDrawer({
             <label className="block text-xs font-semibold text-gray-600 mb-1.5">
               Adjuntar imágenes / capturas <span className="text-gray-400 font-normal">(máx. 3)</span>
             </label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }}
-            />
-            <div className="flex flex-wrap gap-2">
-              {previews.map((src, i) => (
-                <div key={i} className="relative w-24 h-24 rounded-xl overflow-hidden border border-gray-200 group cursor-default">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" className="w-full h-full object-cover" />
-                  <button
-                    onClick={() => removeFile(i)}
-                    className="absolute top-1 right-1 w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                  >
-                    <X size={12} />
-                  </button>
+            <div className="space-y-2">
+              {previews.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {previews.map((src, i) => (
+                    <div key={i} className="relative w-24 h-24 rounded-xl overflow-hidden border border-gray-200 group cursor-default">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={src} alt="" className="w-full h-full object-cover" />
+                      <button
+                        onClick={() => removeFile(i)}
+                        className="absolute top-1 right-1 w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
               {files.length < 3 && (
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-24 h-24 rounded-xl border-2 border-dashed border-gray-200 hover:border-[#CC2229] hover:bg-red-50/50 transition-colors flex flex-col items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ImagePlus size={20} className="text-gray-400" />
-                  <span className="text-[10px] text-gray-400 font-semibold">Adjuntar</span>
-                </button>
+                <FotoUpload
+                  hint={`${3 - files.length} imagen${3 - files.length !== 1 ? "es" : ""} restante${3 - files.length !== 1 ? "s" : ""} · Pega screenshot con Ctrl+V`}
+                  onFile={(f) => {
+                    const dt = new DataTransfer();
+                    dt.items.add(f);
+                    handleFiles(dt.files);
+                  }}
+                />
               )}
             </div>
           </div>
@@ -475,7 +480,7 @@ function ResponderDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden" style={{ colorScheme: 'light' }}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <div className="flex items-center gap-2">

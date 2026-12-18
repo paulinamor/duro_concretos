@@ -353,7 +353,7 @@ export default function ProgramacionLivePage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <KPICard title="Viajes hoy"    value={loadingProgs ? "—" : String(progs.length)}         icon={Clock}     iconColor="text-[#CC2229]"   iconBg="bg-[#CC2229]/10" />
         <KPICard title="Unidades trip" value={loadingLive ? "—" : String(tripVehicles.length)}   icon={Truck}     iconColor="text-slate-500"   iconBg="bg-slate-100" />
         <KPICard title="En ruta"       value={loadingLive ? "—" : String(enRuta)}                icon={Activity}  iconColor="text-emerald-600" iconBg="bg-emerald-50" />

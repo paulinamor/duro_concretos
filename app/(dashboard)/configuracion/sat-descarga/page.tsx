@@ -16,7 +16,7 @@ interface DescargaSAT {
   fechaInicio: string;
   fechaFin: string;
   packageIds: string[];
-  solicitadoEn?: { seconds: number };
+  solicitadoEn?: { seconds: number } | string;
 }
 
 interface SatConfig {
@@ -30,9 +30,19 @@ interface SatConfig {
 const inp = "w-full bg-[#1A1A1A] border border-[#3A3A3A] rounded-xl px-3.5 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-[#CC2229]/60 focus:ring-1 focus:ring-[#CC2229]/20 transition-all";
 const lbl = "block text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1.5";
 
-function fmtDate(ts?: { seconds: number }) {
+function fmtDate(ts?: { seconds: number } | string) {
   if (!ts) return "—";
-  return new Date(ts.seconds * 1000).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const date = typeof ts === "string"
+    ? new Date(ts)
+    : new Date((ts as { seconds: number }).seconds * 1000);
+  if (isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function getTs(s?: { seconds: number } | string): number {
+  if (!s) return 0;
+  if (typeof s === "string") return new Date(s).getTime();
+  return (s as { seconds: number }).seconds * 1000;
 }
 
 export default function SatDescargaPage() {
@@ -107,6 +117,15 @@ export default function SatDescargaPage() {
 
   async function handleSolicitar() {
     if (!sessionPwd || !fechaInicio || !fechaFin || !satConfig?.certB64 || !satConfig?.keyB64) return;
+    const hoy = new Date(); hoy.setHours(23, 59, 59, 999);
+    if (new Date(fechaFin + "T23:59:59") > hoy) {
+      setSolicitudMsg({ type: "err", text: "La fecha fin no puede ser posterior a hoy. El SAT solo permite descargar CFDIs ya emitidos." });
+      return;
+    }
+    if (new Date(fechaInicio) > new Date(fechaFin)) {
+      setSolicitudMsg({ type: "err", text: "La fecha de inicio no puede ser posterior a la fecha fin." });
+      return;
+    }
     setSolicitando(true);
     setSolicitudMsg(null);
     try {
@@ -193,11 +212,7 @@ export default function SatDescargaPage() {
   // Cleanup polling on unmount
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
-  const sortedHistorial = [...(historial ?? [])].sort((a, b) => {
-    const ta = a.solicitadoEn?.seconds ?? 0;
-    const tb = b.solicitadoEn?.seconds ?? 0;
-    return tb - ta;
-  });
+  const sortedHistorial = [...(historial ?? [])].sort((a, b) => getTs(b.solicitadoEn) - getTs(a.solicitadoEn));
 
   const statusBadge = (s: DescargaSAT["status"]) => {
     const map = {
@@ -335,7 +350,7 @@ export default function SatDescargaPage() {
           </div>
 
           {/* Tipo */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className={lbl}>Dirección</label>
               <AppSelect value={direccion} onChange={(e) => setDireccion(e.target.value as "emitidos" | "recibidos")}>
@@ -405,14 +420,18 @@ export default function SatDescargaPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     {(d.status === "pendiente" || d.status === "procesando") && (
-                      <button
-                        onClick={() => verificar(d.requestId)}
-                        disabled={!sessionPwd || verificandoId === d.requestId}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-[#3A3A3A] text-gray-400 rounded-lg hover:border-blue-500/40 hover:text-blue-400 transition-colors disabled:opacity-40 cursor-pointer"
-                      >
-                        <RefreshCw size={12} className={verificandoId === d.requestId ? "animate-spin" : ""} />
-                        Verificar
-                      </button>
+                      !sessionPwd ? (
+                        <span className="text-[10px] text-amber-500/80 italic">Ingresa tu contraseña para verificar</span>
+                      ) : (
+                        <button
+                          onClick={() => verificar(d.requestId)}
+                          disabled={verificandoId === d.requestId}
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-[#3A3A3A] text-gray-400 rounded-lg hover:border-blue-500/40 hover:text-blue-400 transition-colors disabled:opacity-40 cursor-pointer"
+                        >
+                          <RefreshCw size={12} className={verificandoId === d.requestId ? "animate-spin" : ""} />
+                          Verificar
+                        </button>
+                      )
                     )}
                   </div>
                 </div>

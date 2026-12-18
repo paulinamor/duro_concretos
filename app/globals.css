@@ -530,6 +530,82 @@ body.duro-theme-light main button[class*="border-[#3A3A3A]"]:hover {
   color: #CC2229 !important;
 }
 
+/* ────────────────────────────────────────────────────────────
+   BUTTON POLISH — hover oscuro, cursor, transición, press
+   Aplica a TODOS los botones del sistema sin editar cada uno.
+   ──────────────────────────────────────────────────────────── */
+
+/* Cursor correcto en todos los botones */
+button, [role="button"] {
+  cursor: pointer;
+}
+button:disabled, [role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Transición base en todos los botones no deshabilitados */
+button:not(:disabled), [role="button"]:not([aria-disabled="true"]) {
+  transition: filter 0.14s ease, transform 0.1s ease, opacity 0.14s ease;
+}
+
+/* Hover: oscurece el botón un 10% — feedback visual inmediato */
+button:not(:disabled):hover, [role="button"]:not([aria-disabled="true"]):hover {
+  filter: brightness(0.88);
+}
+
+/* Press: escala ligera para retroalimentación táctil */
+button:not(:disabled):active, [role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.97);
+  filter: brightness(0.80);
+}
+
+/* Excepciones: backdrops y botones que no deben reaccionar */
+button.cursor-default:hover,
+button[aria-label="Cerrar"][class*="inset-0"]:hover {
+  filter: none;
+  transform: none;
+}
+
+/* Disabled: opacidad si no tiene clase disabled:opacity-* explícita */
+button:disabled:not([class*="disabled:opacity"]),
+button:disabled:not([class*="opacity-"]) {
+  opacity: 0.5;
+}
+
+/* ────────────────────────────────────────────────────────────
+   CLICKABLE DIVS / SPANS — cursor-pointer global
+   Para elementos interactivos que no son <button>
+   ──────────────────────────────────────────────────────────── */
+[onclick], [data-clickable] {
+  cursor: pointer;
+}
+
+/* ────────────────────────────────────────────────────────────
+   SELECT — cursor-pointer para selects
+   ──────────────────────────────────────────────────────────── */
+select {
+  cursor: pointer;
+}
+
+/* ────────────────────────────────────────────────────────────
+   FOCUS VISIBLE — ring del sistema en todos los interactivos
+   ──────────────────────────────────────────────────────────── */
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid rgba(204, 34, 41, 0.7);
+  outline-offset: 2px;
+}
+
+/* ────────────────────────────────────────────────────────────
+   LIGHT MODE — botones con hover oscuro sobre fondo blanco
+   ──────────────────────────────────────────────────────────── */
+body.duro-theme-light main button:not(:disabled)[class*="border-"]:hover {
+  filter: brightness(0.93);
+}
+
 /* ── Divisores de tabla en light mode ── */
 body.duro-theme-light main table tr + tr {
   border-top-color: #F1F5F9 !important;

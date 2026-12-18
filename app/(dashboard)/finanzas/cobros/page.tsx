@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { usePlantaSync } from "@/lib/usePlantaSync";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, FileSpreadsheet, GitMerge, Link2, Loader2, Pencil, Plus, Search, Shield, Trash2, X, XCircle } from "lucide-react";
 import type { SolicitudAutorizacion } from "@/lib/db";
 import type { ConcreteReceipt } from "@/lib/concreteReceipts";
@@ -93,6 +94,7 @@ interface DiscrepanciaAbono {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function CobrosPage() {
+  const syncKey = usePlantaSync();
   const [pagos, setPagos]           = useState<Pago[]>([]);
   const [progs, setProgs]           = useState<Prog[]>([]);
   const [clientesList, setClientesList] = useState<ClienteDoc[]>([]);
@@ -121,6 +123,8 @@ export default function CobrosPage() {
   const [cuentaCliente, setCuentaCliente]   = useState("");
   const [cuentaRecibos, setCuentaRecibos]   = useState<ConcreteReceipt[]>([]);
   const [cuentaRemisiones, setCuentaRemisiones] = useState<RemisionDespacho[]>([]);
+  const [cuentaAllProgs, setCuentaAllProgs] = useState<Prog[]>([]);  // todas plantas
+  const [cuentaAllPagos, setCuentaAllPagos] = useState<Pago[]>([]);  // todas plantas
   const [cuentaLoading, setCuentaLoading]   = useState(false);
   const [cuentaTab, setCuentaTab]           = useState<"entregas" | "remisiones" | "programaciones" | "pagos">("entregas");
   const [saldarRemision, setSaldarRemision] = useState<RemisionDespacho | null>(null);
@@ -173,7 +177,7 @@ export default function CobrosPage() {
     });
 
     return () => { unsubPagos(); unsubProgs(); };
-  }, []);
+  }, [syncKey]);
 
 
   function onPagoCreated(pago: Pago, progUpdates?: { id: string; montoPagado: number }[]) {
@@ -387,32 +391,48 @@ export default function CobrosPage() {
     setCuentaCliente(nombre);
     setCuentaRecibos([]);
     setCuentaRemisiones([]);
+    setCuentaAllProgs([]);
+    setCuentaAllPagos([]);
     if (!nombre) return;
     setCuentaLoading(true);
     try {
-      // Recibos guardan cliente en MAYÚSCULAS; progs puede tener case diferente.
+      // Recibos/remisiones guardan cliente en MAYÚSCULAS; progs/pagos pueden tener case diferente.
       // Buscamos ambas variantes en una sola pasada sin índice compuesto.
       const nameU = nombre.trim().toUpperCase().replace(/\s+/g, " ");
       const variants = [nombre];
       if (nameU !== nombre) variants.push(nameU);
-      const allResults = await Promise.all(
-        variants.map((v) =>
+
+      // Carga en paralelo: remisiones/recibos + programaciones (todas plantas) + pagos (todas plantas)
+      const [allRemisResults, allProgResults, allPagosResults] = await Promise.all([
+        Promise.all(variants.map((v) =>
           getCollectionDocs<ConcreteReceipt & RemisionDespacho & { tipo?: string; receiptNumber?: number }>(
             COLLECTIONS.remisiones, [where("cliente", "==", v)]
           )
-        )
-      );
-      const seen = new Set<string>();
-      const allDocs = allResults.flat().filter((d) => {
-        if (seen.has(d.id)) return false;
-        seen.add(d.id);
-        return true;
-      });
+        )),
+        Promise.all(variants.map((v) =>
+          getCollectionDocs<Prog>(COLLECTIONS.programaciones, [where("cliente", "==", v)])
+        )),
+        Promise.all(variants.map((v) =>
+          getCollectionDocs<Pago>(COLLECTIONS.pagos, [where("cliente", "==", v)])
+        )),
+      ]);
+
+      const dedup = <T extends { id: string }>(arr: T[]): T[] => {
+        const seen = new Set<string>();
+        return arr.filter((d) => { if (seen.has(d.id)) return false; seen.add(d.id); return true; });
+      };
+
+      const allDocs    = dedup(allRemisResults.flat());
+      const allProgs   = dedup(allProgResults.flat());
+      const allPagosC  = dedup(allPagosResults.flat());
+
       const recibos = allDocs.filter((r) => typeof r.receiptNumber === "number" && r.receiptNumber >= 1) as unknown as ConcreteReceipt[];
       const remisiones = allDocs.filter((r) => r.tipo === "despacho") as unknown as RemisionDespacho[];
       setCuentaRecibos(recibos.sort((a, b) => b.receiptNumber - a.receiptNumber));
       const fToMs = (f: string) => { const [d, m, y] = f.split("/").map(Number); return new Date(y, m - 1, d).getTime(); };
       setCuentaRemisiones(remisiones.sort((a, b) => fToMs(b.fecha) - fToMs(a.fecha)));
+      setCuentaAllProgs(allProgs.filter((p) => !p.origenRecibo).sort((a, b) => (b.dia ?? "").localeCompare(a.dia ?? "")));
+      setCuentaAllPagos(allPagosC.sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? "")));
     } catch (e) {
       console.error("loadCuentaCliente:", e);
     } finally {
@@ -496,6 +516,8 @@ export default function CobrosPage() {
         cuentaCliente={cuentaCliente}
         cuentaRecibos={cuentaRecibos}
         cuentaRemisiones={cuentaRemisiones}
+        cuentaAllProgs={cuentaAllProgs}
+        cuentaAllPagos={cuentaAllPagos}
         cuentaLoading={cuentaLoading}
         cuentaTab={cuentaTab}
         onSelectCliente={(n) => { loadCuentaCliente(n); setCuentaTab("entregas"); }}
@@ -759,7 +781,7 @@ function SaldarRemisionModal({
 // ─── Estado de Cuenta por Cliente ────────────────────────────────────────────
 
 function CuentaClienteView({
-  clientesList, progs, pagos, todosRecibos, cuentaCliente, cuentaRecibos, cuentaRemisiones, cuentaLoading,
+  clientesList, progs, pagos, todosRecibos, cuentaCliente, cuentaRecibos, cuentaRemisiones, cuentaAllProgs, cuentaAllPagos, cuentaLoading,
   cuentaTab, onSelectCliente, onCuentaTab, onNuevoPago, onSaldarRemision, onMerge,
   isSuperAdmin, solicitudesPagos, onEditPago, onDetallePago, onEliminarPago, onAprobarpagosol, onRechazarPagosol, onVincular, onDeleteRecibo, onReconciliar,
 }: {
@@ -770,6 +792,8 @@ function CuentaClienteView({
   cuentaCliente: string;
   cuentaRecibos: ConcreteReceipt[];
   cuentaRemisiones: RemisionDespacho[];
+  cuentaAllProgs: Prog[];
+  cuentaAllPagos: Pago[];
   cuentaLoading: boolean;
   cuentaTab: "entregas" | "remisiones" | "programaciones" | "pagos";
   onSelectCliente: (nombre: string) => void;
@@ -868,7 +892,9 @@ function CuentaClienteView({
     return clientesData;
   }, [clientesData, saldoFilter]);
 
-  // Datos del cliente seleccionado
+  // Datos del cliente seleccionado — usa cuentaAllProgs/cuentaAllPagos (todas plantas)
+  // para que el saldo sea correcto en clientes con colados multi-planta.
+  // clienteProgs sigue siendo útil para operaciones que requieren la vista de planta actual.
   const clienteProgs = useMemo(() =>
     progs.filter((p) => norm(p.cliente) === norm(cuentaCliente) && !p.origenRecibo),
     [progs, cuentaCliente],
@@ -878,13 +904,17 @@ function CuentaClienteView({
     [pagos, cuentaCliente],
   );
 
-  // Modelo según tipo de cliente
-  const esClienteRecibo = clienteProgs.length === 0; // sin programaciones → modelo efectivo parcial
+  // Para cálculos de COMPRAS / PAGOS / SALDO usamos los datos de todas las plantas
+  const progsParaCalculo = cuentaAllProgs.length > 0 ? cuentaAllProgs : clienteProgs;
+  const pagosParaCalculo = cuentaAllPagos.length > 0 ? cuentaAllPagos : clientePagos;
 
-  // Modelo crédito: COMPRAS=progs, PAGOS=recibos.total+pagos
-  const totalCompras   = useMemo(() => clienteProgs.reduce((s, p) => s + (p.total ?? 0), 0), [clienteProgs]);
+  // Modelo según tipo de cliente
+  const esClienteRecibo = progsParaCalculo.length === 0; // sin programaciones → modelo efectivo parcial
+
+  // Modelo crédito: COMPRAS=progs (todas plantas), PAGOS=recibos.total+pagos (todas plantas)
+  const totalCompras   = useMemo(() => progsParaCalculo.reduce((s, p) => s + (p.total ?? 0), 0), [progsParaCalculo]);
   const totalEfectivo  = useMemo(() => cuentaRecibos.reduce((s, r) => s + (r.anticipo ?? 0), 0), [cuentaRecibos]);
-  const totalPagosAd   = useMemo(() => clientePagos.reduce((s, p) => s + p.cantidad, 0), [clientePagos]);
+  const totalPagosAd   = useMemo(() => pagosParaCalculo.reduce((s, p) => s + p.cantidad, 0), [pagosParaCalculo]);
 
   // Modelo efectivo parcial: FACTURADO=recibos.total, COBRADO=recibos.anticipo, POR COBRAR=recibos.resta
   const totalFacturado = useMemo(() => cuentaRecibos.reduce((s, r) => s + calculateConcreteReceiptTotal(r).total, 0), [cuentaRecibos]);
@@ -904,7 +934,7 @@ function CuentaClienteView({
     return (
       <div className="space-y-5">
         {/* KPIs */}
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white rounded-2xl border border-gray-100 p-5">
             <p className="text-xs text-gray-400 font-medium uppercase tracking-wide">Cartera total</p>
             <p className="text-2xl font-bold text-gray-900 mt-1">{currency(totalCartera)}</p>
@@ -1120,7 +1150,7 @@ function CuentaClienteView({
       </div>
 
       {/* Resumen COMPRAS / PAGOS / SALDO */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           {
             label: esClienteRecibo ? "Facturado" : "Compras",
@@ -1161,8 +1191,8 @@ function CuentaClienteView({
         {([
           ["entregas",       `Efectivo (${cuentaRecibos.length})`],
           ["remisiones",     `Remisiones (${cuentaRemisiones.length})`],
-          ["programaciones", `Programaciones (${clienteProgs.length})`],
-          ["pagos",          `Pagos (${clientePagos.length + cuentaRecibos.length})`],
+          ["programaciones", `Programaciones (${progsParaCalculo.length})`],
+          ["pagos",          `Pagos (${pagosParaCalculo.length + cuentaRecibos.length})`],
         ] as const).map(([t, label]) => (
           <button key={t} onClick={() => onCuentaTab(t)}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer -mb-px ${cuentaTab === t ? "border-[#CC2229] text-[#CC2229]" : "border-transparent text-gray-500 hover:text-gray-700"}`}>
@@ -1287,27 +1317,28 @@ function CuentaClienteView({
         </div>
       )}
 
-      {/* Tab: Programaciones */}
+      {/* Tab: Programaciones — muestra todas las plantas para dar balance completo */}
       {cuentaTab === "programaciones" && (
         <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-          {clienteProgs.length === 0 ? (
+          {progsParaCalculo.length === 0 ? (
             <p className="text-center text-sm text-gray-400 py-10">Sin programaciones</p>
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/50">
-                  {["Fecha","Folio","Obra","Total","Pagado","Saldo","Recibo"].map((h) => (
+                  {["Fecha","Folio","Planta","Obra","Total","Pagado","Saldo","Recibo"].map((h) => (
                     <th key={h} className={`px-4 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wider ${["Total","Pagado","Saldo"].includes(h) ? "text-right" : "text-left"}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {[...clienteProgs].sort((a, b) => b.dia.localeCompare(a.dia)).map((p) => {
+                {[...progsParaCalculo].sort((a, b) => b.dia.localeCompare(a.dia)).map((p) => {
                   const sp = saldoPendiente(p);
                   return (
                     <tr key={p.id} className="hover:bg-gray-50/50 transition-colors">
                       <td className="px-4 py-3 text-[#CC2229] font-medium">{fmtDate(p.dia)}</td>
                       <td className="px-4 py-3 text-gray-600">{p.folio || "—"}</td>
+                      <td className="px-4 py-3 text-gray-500 text-xs">{p.planta || "—"}</td>
                       <td className="px-4 py-3 text-gray-500 text-xs max-w-[160px] truncate">{p.nombreObra || "—"}</td>
                       <td className="px-4 py-3 text-right font-medium text-gray-800">{currency(p.total ?? 0)}</td>
                       <td className="px-4 py-3 text-right text-green-700">{currency(p.montoPagado ?? 0)}</td>
@@ -1359,7 +1390,7 @@ function CuentaClienteView({
             </div>
           )}
           <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-            {clientePagos.length === 0 && cuentaRecibos.length === 0 ? (
+            {pagosParaCalculo.length === 0 && cuentaRecibos.length === 0 ? (
               <p className="text-center text-sm text-gray-400 py-10">Sin pagos registrados</p>
             ) : (
               <table className="w-full text-sm">
@@ -1418,7 +1449,7 @@ function CuentaClienteView({
                     </tr>
                   ))}
                   {/* Pagos adicionales (crédito) */}
-                  {clientePagos.map((p) => (
+                  {pagosParaCalculo.map((p) => (
                     <tr key={p.id} className="hover:bg-gray-50/50 transition-colors">
                       <td className="px-4 py-3 text-[#CC2229] font-medium">{fmtDate(p.fecha)}</td>
                       <td className="px-4 py-3 text-gray-600">{p.tipoPago || "—"}</td>
@@ -1529,7 +1560,7 @@ function VincularClienteModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden max-h-[80vh]" style={{ colorScheme: 'light' }}>
         <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 shrink-0">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
@@ -1633,7 +1664,7 @@ function EditPagoModal({ pago, isSuperAdmin, onClose, onSubmit }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden max-h-[90vh]" style={{ colorScheme: 'light' }}>
         <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 shrink-0">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600"><Shield size={18} /></div>
@@ -2012,7 +2043,7 @@ function NuevoPagoView({ clientesList, progs, prefillClienteId, prefillClienteNo
           </p>
         )}
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Cantidad */}
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1.5">Cantidad <span className="text-[#CC2229]">*</span></label>
@@ -2240,7 +2271,7 @@ function DetallePagoView({ pago, progs, onBack, onUpdated }: {
       {/* Banner */}
       <div className="bg-[#1A1A1A] rounded-2xl p-5">
         <p className="text-[10px] text-white/40 font-semibold uppercase tracking-widest text-center mb-4">Pago a múltiples remisiones</p>
-        <div className="grid grid-cols-3 gap-4 text-center">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
           {[
             { label: "Cantidad de abono", val: currency(pagoLocal.cantidad) },
             { label: "Abonado", val: currency(pagoLocal.saldoAplicado) },
@@ -2283,7 +2314,7 @@ function DetallePagoView({ pago, progs, onBack, onUpdated }: {
       {restante > 0.01 && (
         <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-3">
           <p className="text-sm font-semibold text-gray-700">Registro de pago</p>
-          <div className="grid grid-cols-4 gap-3 items-end">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
             {/* Remisión */}
             <div>
               <label className="block text-xs font-medium text-gray-400 mb-1.5">Remisión</label>

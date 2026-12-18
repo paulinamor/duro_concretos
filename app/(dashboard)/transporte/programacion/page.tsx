@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePlantaSync } from "@/lib/usePlantaSync";
 import {
   AlertTriangle, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
   Clock, Expand, ExternalLink, FileSpreadsheet, History, Loader2, MapPin, MessageSquare, Navigation, Palette, Plus, Search, Send, Shrink, Upload, UserRound, Wifi, X,
@@ -565,7 +566,7 @@ function HistorialDrawer({
 
   return (
     <div className="fixed inset-0 z-[200] flex">
-      <button className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} aria-label="Cerrar historial" />
+      <button className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" aria-label="Cerrar historial" />
       <div className="relative ml-auto flex h-full w-full max-w-md flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden" style={{ colorScheme: 'light' }}>
 
         {/* Header */}
@@ -1048,7 +1049,7 @@ function FormDrawer({
 
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Cerrar" />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Cerrar" />
       <div className="relative ml-auto flex h-full w-full max-w-2xl flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden" style={{ colorScheme: 'light' }}>
 
         {/* Header */}
@@ -2005,6 +2006,10 @@ function TrackingModal({
       setShowCierre(false);
       setCierreNotas("");
       onClose();
+    } catch {
+      window.dispatchEvent(new CustomEvent("duro:toast", {
+        detail: { type: "error", message: "Error al marcar como entregado. Intenta de nuevo." },
+      }));
     } finally {
       setSaving(false);
     }
@@ -2157,7 +2162,7 @@ function TrackingModal({
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-      <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         className="relative w-full max-w-2xl rounded-2xl max-h-[92vh] overflow-y-auto"
         style={{ ...S.modal, ...scrollbarStyle }}
@@ -2485,6 +2490,7 @@ function TrackingModal({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function ProgramacionPage() {
+  const syncKey = usePlantaSync();
   const [programaciones, setProgramaciones] = useState<Programacion[]>([]);
   const [operadoresList, setOperadoresList] = useState<Pick<Operador, "id" | "nombre">[]>([]);
   const [clientesList, setClientesList] = useState<string[]>([]);
@@ -2561,7 +2567,7 @@ export default function ProgramacionPage() {
       COLLECTIONS.remisiones,
       [where("fecha", ">=", yearAgo.toISOString().slice(0, 10))]
     ).then((docs) => setRecibosData(docs.filter((r) => r.receiptNumber != null))).catch(() => {});
-  }, []);
+  }, [syncKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Real-time programaciones subscription — reactiva al rango visible
   useEffect(() => {

@@ -599,7 +599,7 @@ function EmitirDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex">
-      <div className="fixed inset-0 bg-black/60" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/60" />
       <aside className="relative ml-auto flex h-full w-full max-w-2xl flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden" style={{ colorScheme: 'light' }}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4 sticky top-0 bg-white z-10">
@@ -622,7 +622,7 @@ function EmitirDrawer({
         {paso === "form" ? (
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {/* Tipo, serie, folio y uso */}
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <Field label="Tipo">
               <AppSelect value={tipo} onChange={(e) => setTipo(e.target.value as TipoCFDI)}>
                 <option value="I">I — Ingreso</option>
@@ -1821,7 +1821,7 @@ function DescargaSATTab() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className={satLbl}>Dirección</label>
               <AppSelect dark value={direccion} onChange={(e) => setDireccion(e.target.value as "emitidos" | "recibidos")}>

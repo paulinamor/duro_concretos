@@ -156,7 +156,7 @@ function FormDrawer({ open, onClose, onSave, initial, nextFolio, clientesList }:
 
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Cerrar" />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Cerrar" />
       <div className="relative ml-auto flex h-full w-full max-w-lg flex-col bg-[#242424] border-l border-[#3A3A3A] shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#3A3A3A]">

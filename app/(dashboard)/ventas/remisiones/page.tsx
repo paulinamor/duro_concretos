@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePlantaSync } from "@/lib/usePlantaSync";
 import { flushSync } from "react-dom";
 import {
   Camera, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Info, Link as LinkIcon, Pencil, Printer, Save, Search, Settings, Trash2, X,
@@ -16,6 +17,7 @@ import { todayCST, currentMonthCST } from "@/lib/dateUtils";
 import type { Cliente } from "@/lib/crmClientes";
 import type { Operador } from "@/lib/operadores";
 import { matchesQuery } from "@/lib/search";
+import FotoUpload from "@/components/FotoUpload";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -386,7 +388,7 @@ function RemisionDrawer({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Cerrar" />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Cerrar" />
       <div className="relative ml-auto flex h-full w-full max-w-lg flex-col bg-white border-l border-gray-200 shadow-2xl overflow-hidden" style={{ colorScheme: 'light' }}>
         <div className="flex items-center gap-3 border-b border-gray-100 px-6 py-4 shrink-0">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#CC2229]/10 text-[#CC2229]">
@@ -625,6 +627,7 @@ function RemisionDrawer({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function RemisionesPage() {
+  const syncKey = usePlantaSync();
   const [remisiones, setRemisiones] = useState<RemisionDespacho[]>([]);
   const [clientes, setClientes] = useState<Pick<Cliente, "id" | "razonSocial" | "nombreComercial">[]>([]);
   const [operadores, setOperadores] = useState<Pick<Operador, "id" | "nombre">[]>([]);
@@ -654,7 +657,6 @@ export default function RemisionesPage() {
   const [savingEmpresa, setSavingEmpresa] = useState(false);
   const [fotoModal, setFotoModal] = useState<RemisionDespacho | null>(null);
   const [fotoSaving, setFotoSaving] = useState(false);
-  const fotoFileRef = useRef<HTMLInputElement>(null);
 
   const defaultPlanta = useMemo((): "Allende" | "Pesquería" => {
     const ap = getActivePlanta();
@@ -679,7 +681,7 @@ export default function RemisionesPage() {
       if (empresaDoc) { setEmpresa(empresaDoc); setEmpresaForm(empresaDoc); }
       setProductos(productoDocs.sort((a, b) => a.codigo.localeCompare(b.codigo)));
     }).finally(() => setLoading(false));
-  }, []);
+  }, [syncKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Migración una vez: calcula monto para remisiones vinculadas a programación que no lo tienen
   const migrationRan = useRef(false);
@@ -1204,15 +1206,7 @@ export default function RemisionesPage() {
         </div>
       )}
 
-      {/* ── Foto remisión modal ──────────────────────────────────────────────── */}
-      <input
-        ref={fotoFileRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleSaveFoto(f); e.target.value = ""; }}
-      />
+      {/* ── Foto remisión modal ── (input manejado por FotoUpload) ───────────── */}
       {fotoModal && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center">
           <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setFotoModal(null)} />
@@ -1240,32 +1234,28 @@ export default function RemisionesPage() {
                     className="w-full rounded-xl border border-gray-200 object-contain max-h-72"
                   />
                   <div className="flex gap-2">
-                    <button
-                      onClick={() => fotoFileRef.current?.click()}
+                    <FotoUpload
+                      onFile={(f) => void handleSaveFoto(f)}
                       disabled={fotoSaving}
-                      className="flex-1 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      Reemplazar foto
-                    </button>
-                    <button
-                      onClick={handleRemoveFoto}
-                      disabled={fotoSaving}
-                      className="py-2.5 px-4 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      Eliminar
-                    </button>
+                      capture="environment"
+                      listenPaste={true}
+                    />
                   </div>
+                  <button
+                    onClick={handleRemoveFoto}
+                    disabled={fotoSaving}
+                    className="w-full py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Eliminar foto
+                  </button>
                 </div>
               ) : (
-                <button
-                  onClick={() => fotoFileRef.current?.click()}
+                <FotoUpload
+                  onFile={(f) => void handleSaveFoto(f)}
                   disabled={fotoSaving}
-                  className="w-full flex flex-col items-center justify-center gap-3 py-10 border-2 border-dashed border-gray-200 rounded-xl text-gray-400 hover:border-teal-400 hover:text-teal-500 hover:bg-teal-50/40 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Camera size={28} />
-                  <span className="text-sm font-medium">Tomar foto o seleccionar archivo</span>
-                  <span className="text-xs text-gray-400">JPG, PNG — se comprime automáticamente</span>
-                </button>
+                  hint="JPG, PNG — se comprime automáticamente"
+                  capture="environment"
+                />
               )}
               {fotoSaving && (
                 <p className="text-center text-xs text-gray-500 mt-3">Guardando…</p>
@@ -1308,7 +1298,7 @@ export default function RemisionesPage() {
           </div>
 
           {/* Paper preview */}
-          <div className="relative z-10 flex-1 overflow-y-auto py-8 flex justify-center">
+          <div className="relative z-10 flex-1 overflow-y-auto overflow-x-auto py-8 flex justify-center">
             <div
               ref={previewRef}
               className="w-[780px] shadow-2xl"

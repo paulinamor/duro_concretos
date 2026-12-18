@@ -5,7 +5,93 @@
 
 ---
 
+## v2.2.11 — 2026-12-18
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | ✨ | `app/globals.css` | Hover oscuro universal en todos los botones (`brightness(0.88)`), cursor-pointer global, transición y efecto de press (`scale(0.97)`) para look profesional — sin editar archivos individuales | 1.0 |
+
+---
+
 ## Diciembre 2026
+
+### 2026-12-18 (sesión 08-j) — 🔧 Drawers: eliminar cierre accidental con clic en backdrop
+
+#### 🔧 Ajuste — backdrop de drawers/modales ya no cierra al hacer clic fuera
+- **Archivos afectados (21 módulos):** `crm/clientes`, `crm/pipeline`, `efectivo`, `facturacion`, `finanzas/cobros`, `operaciones/caja-chica`, `operaciones/efectivo`, `operaciones/inventario`, `recursos-humanos/nomina`, `soporte`, `transporte/diesel`, `transporte/mantenimiento`, `transporte/operadores`, `transporte/programacion`, `transporte/seguros`, `ventas/productos`, `ventas/programacion`, `ventas/remisiones`, `components/SupportFloatingButton`, `components/finanzas/SatAccountsPage`
+- **Descripción:** Removido `onClick={onClose}` de todos los elementos backdrop (overlay oscuro detrás de drawers y modales). El drawer ahora solo cierra con el botón X o "Cancelar" explícito — no hay pérdida accidental de datos capturados. Sidebar y DevTools conservan su comportamiento (sin formularios).
+- **Versión:** 2.2.9 → 2.2.10
+- **Horas estimadas:** 0.5 hr
+
+---
+
+### 2026-12-18 (sesión 08-i) — 🐛 Audit completo: caja-chica sin planta + transporte error silencioso
+
+#### 🐛 Bug — caja-chica no guardaba campo `planta` en gastos nuevos
+- **Archivo:** `app/(dashboard)/operaciones/caja-chica/page.tsx`
+- **Descripción:** `newGasto` se construía sin el campo `planta`, por lo que al filtrar por planta los gastos nuevos no aparecían en ninguna vista. Añadido `planta: getCapturePlanta()` y el import correspondiente. Retrocompatible: gastos viejos sin campo `planta` simplemente no matchean el filtro (no crashean). Versión: 2.2.8 → 2.2.9
+- **Horas estimadas:** 0.25 hr
+
+#### 🐛 Bug — transporte/programacion `handleEntregado` sin catch
+- **Archivo:** `app/(dashboard)/transporte/programacion/page.tsx`
+- **Descripción:** `handleEntregado` tenía `try/finally` sin `catch`. Si Firestore fallaba al marcar la programación como "Entregado", el modal se cerraba silenciosamente y el usuario no sabía que la operación había fallado. Añadido `catch` que dispara toast de error. Versión: 2.2.9 → 2.2.9 (en mismo batch)
+- **Horas estimadas:** 0.25 hr
+
+### 2026-12-18 (sesión 08-h) — 🐛 Planta activa: módulos no se actualizaban al cambiar planta
+
+#### 🐛 Bug — datos desactualizados al cambiar de Allende ↔ Pesquería ↔ Todas
+- **Archivos:** `lib/usePlantaSync.ts` (nuevo hook), `dashboard/page.tsx`, `finanzas/cobros/page.tsx`, `operaciones/caja-chica/page.tsx`, `ventas/remisiones/page.tsx`, `transporte/mantenimiento/page.tsx`, `transporte/operadores/page.tsx`, `transporte/programacion/page.tsx`
+- **Descripción:** 7 módulos cargaban datos en un `useEffect(fn, [])` (solo al montar) y nunca se re-ejecutaban al cambiar planta. Creado hook `usePlantaSync()` que devuelve un `syncKey` counter que se incrementa en cada evento `duro:session-updated`. Añadido `const syncKey = usePlantaSync()` a cada módulo y `[syncKey]` a la dependencia del useEffect principal. Los módulos que usan `useCollection`/`useCollectionWithLoading` ya manejaban esto internamente. Versión: 2.2.7 → 2.2.8
+- **Horas estimadas:** 1 hr
+
+### 2026-12-18 (sesión 08-g) — 🐛 Soporte: catch faltante en handleSave causaba error silencioso
+
+#### 🐛 Bug — ticket no se guardaba y botón regresaba sin mensaje de error
+- **Archivo:** `app/(dashboard)/soporte/page.tsx`
+- **Descripción:** `handleSave` tenía `try/finally` sin `catch`. Si Firestore o Storage fallaban, la excepción se propagaba silenciosamente: el botón regresaba a "Enviar ticket" pero sin ningún mensaje de error para el usuario (o mostraba el error genérico del browser en consola). Tres correcciones: (1) `catch` que llama `setError("Error al guardar el ticket. Intenta de nuevo.")`, (2) `setError("")` al inicio para limpiar errores previos antes de intentar, (3) `uploadAttachments` envuelta en su propio try/catch — si las imágenes fallan, el ticket se guarda sin adjuntos en lugar de abortar todo. Validado con 40/40 pruebas en emulador. Versión: 2.2.6 → 2.2.7
+- **Horas estimadas:** 0.5 hr
+
+### 2026-12-18 (sesión 08-f) — ✨ FotoUpload: componente universal de subida de fotos
+
+#### ✨ Mejora — subir fotos con Ctrl+V, drag-and-drop y clic en todos los módulos
+- **Archivos:** `components/FotoUpload.tsx` (nuevo), `ventas/remisiones/page.tsx`, `operaciones/caja-chica/page.tsx`, `soporte/page.tsx`, `transporte/mantenimiento/page.tsx`, `transporte/operadores/page.tsx`
+- **Descripción:** Creado componente reutilizable `FotoUpload` con 3 métodos de subida: (1) pegar screenshot con Ctrl+V/Cmd+V desde el portapapeles, (2) arrastrar y soltar, (3) clic para abrir explorador. Aplicado en todos los módulos donde se sube foto. `seguros` conserva su propio uploader ya que acepta múltiples tipos de archivo (PDF, DOC, XLS) no solo imágenes. Versión: 2.2.5 → 2.2.6
+- **Horas estimadas:** 1.5 hr
+
+### 2026-12-18 (sesión 08-e) — ✨ Mobile: audit completo de responsividad en todos los módulos
+
+#### ✨ Mejora — grids rígidos y tablas sin scroll corregidos en 10 módulos
+- **Archivos:** `dashboard/page.tsx`, `facturacion/page.tsx`, `finanzas/cobros/page.tsx`, `finanzas/import-cxp/page.tsx`, `transporte/programacion-live/page.tsx`, `transporte/mantenimiento/page.tsx`, `configuracion/sat-descarga/page.tsx`, `ventas/remisiones/page.tsx`
+- **Descripción:** Audit de los 32 módulos del dashboard. Problemas corregidos: (1) `grid-cols-3/4` sin breakpoints en hero KPIs, grids de stats y formularios → `grid-cols-1 sm:grid-cols-3` / `grid-cols-2 sm:grid-cols-4`; (2) tabla de historial cronológico en mantenimiento sin `overflow-x-auto` → agregado con `min-w-[700px]`; (3) preview de PDF en remisiones sin `overflow-x-auto` → agregado. Módulos ya OK: ventas/programacion, transporte/programacion, transporte/viajes, operaciones/efectivo, crm/clientes, soporte, transporte/operadores, transporte/seguros, transporte/unidades, transporte/diesel, operaciones/caja-chica, finanzas/cobros (ya corregido en 08-c), finanzas/cxc, finanzas/cxp, crm/pipeline, ventas/obras, ventas/productos, recursos-humanos, reportes, automatizaciones, perfil, configuracion, transporte/flota-en-vivo, transporte/geocercas. Versión: 2.2.4 → 2.2.5
+- **Horas estimadas:** 2 hr
+
+### 2026-12-18 (sesión 08-d) — ✨ Sidebar: indicador PLANTA ACTIVA prominente
+
+#### ✨ Mejora — card de planta activa visible similar a "Sucursal activa" de Wansoft
+- **Archivo:** `components/Sidebar.tsx`
+- **Descripción:** El selector de planta era 3 botones pequeños sin jerarquía visual. Rediseñado como card con borde, label "PLANTA ACTIVA", indicador pulsante de estado "En línea", y para usuarios con planta fija muestra card rojo con la planta asignada. Versión: 2.2.3 → 2.2.4
+- **Horas estimadas:** 0.5 hr
+
+### 2026-12-18 (sesión 08-c) — 🐛 Cobros: saldo incorrecto en clientes con colados multi-planta
+
+#### 🐛 Bug — mismo pago aparecía en Allende y Pesquería duplicando el cobro
+- **Archivo:** `app/(dashboard)/finanzas/cobros/page.tsx`
+- **Descripción:** Cuando un cliente tenía programaciones en dos plantas (ej. un colado cuyos camiones vinieron de Allende y Pesquería), el recibo de anticipo (cuentaRecibos, sin filtro de planta) se restaba de cada planta por separado, mostrando saldo incorrecto en ambas. Fix: `loadCuentaCliente` ahora carga programaciones y pagos de TODAS las plantas en paralelo (`cuentaAllProgs`, `cuentaAllPagos`). Los cálculos de COMPRAS/PAGOS/SALDO usan datos consolidados. El tab Programaciones ahora muestra todas las plantas con columna Planta visible. Versión: 2.2.2 → 2.2.3
+- **Horas estimadas:** 1.5 hr
+
+### 2026-12-18 (sesión 08-b) — 🐛 SGP: endpoint IP privada → dominio público
+
+#### 🐛 Bug — crear-pedido retornaba 502 Bad Gateway en producción
+- **Archivo:** `lib/sgp.ts`
+- **Descripción:** El endpoint de SGP estaba hardcodeado con IP interna `100.115.105.16` (CGNAT/no routable desde internet). Vercel no puede alcanzar esa IP, causando "fetch failed" → 502. Revertido al dominio público original `sybil.com.mx:9000`. Versión: 2.2.1 → 2.2.2
+- **Horas estimadas:** 0.5 hr
+
+### 2026-12-16 (sesión 08-a) — 🐛 SAT Descarga: corregir "Invalid Date" y sort roto
+
+#### 🐛 Bug — fmtDate no manejaba ISO string
+- **Archivo:** `app/(dashboard)/configuracion/sat-descarga/page.tsx`
+- **Descripción:** `solicitadoEn` se guarda como ISO string (`new Date().toISOString()`) pero `fmtDate` esperaba `{ seconds: number }`. El resultado era "Invalid Date" en el historial. Se corrigió `fmtDate` para manejar ambos tipos. Se agregó `getTs()` helper para el sort. Se corrigió el sort del historial que usaba `.seconds` undefined. Se agregó validación de fecha futura antes de solicitar al SAT. Se reemplazó el botón "Verificar" deshabilitado por un hint en amber cuando no hay contraseña. 31/31 tests en emulador. Versión: 2.2.0 → 2.2.1
+- **Horas estimadas:** 1 hr
 
 ### 2026-12-08 (sesión 06-a) — ✨ Remisiones: adjuntar foto a cada remisión
 

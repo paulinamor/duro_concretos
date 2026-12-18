@@ -5,7 +5,7 @@
 
 const SGP_ENDPOINT =
   process.env.SGP_ENDPOINT ??
-  "http://100.115.105.16:9000/SgpWebService/SgpWebService.asmx";
+  "http://sybil.com.mx:9000/SgpWebService/SgpWebService.asmx";
 const SGP_USUARIO = process.env.SGP_USUARIO ?? "";
 const SGP_PLANTA_CLAVES: Record<string, string> = {
   Allende: process.env.SGP_PLANTA_CLAVE_ALLENDE ?? "",

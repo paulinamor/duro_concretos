@@ -214,7 +214,7 @@ function FormDrawer({ open, onClose, onSave, initial, nextFolio, clientesList }:
 
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Cerrar" />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Cerrar" />
       <div className="relative ml-auto flex h-full w-full max-w-lg flex-col bg-[#242424] border-l border-[#3A3A3A] shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#3A3A3A]">
           <div>
@@ -352,7 +352,7 @@ function SalidaDrawer({ open, onClose, onSave, initial, nextFolio }: {
 
   return (
     <div className="fixed inset-0 z-[100] flex">
-      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Cerrar" />
+      <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Cerrar" />
       <div className="relative ml-auto flex h-full w-full max-w-lg flex-col bg-[#242424] border-l border-[#3A3A3A] shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#3A3A3A]">
           <div>
@@ -479,7 +479,7 @@ function PrintRecibo({ salida, onClose }: { salida: SalidaEfectivo; onClose: () 
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-      <button className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         {/* Barra de acción */}
         <div className="sticky top-0 flex items-center justify-between px-6 py-3 bg-white border-b border-gray-200 rounded-t-2xl z-10">
@@ -822,7 +822,7 @@ ${recibo.notas ? `<div class="notas-box"><p class="section-title" style="margin-
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-      <button className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <button className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         {/* Barra de acción */}
         <div className="sticky top-0 flex items-center justify-between px-6 py-3 bg-white border-b border-gray-200 rounded-t-2xl z-10">
