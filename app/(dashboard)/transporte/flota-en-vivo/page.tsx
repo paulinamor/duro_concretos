@@ -11,6 +11,7 @@ import {
 import { where, orderBy } from "firebase/firestore";
 import { getCollectionDocs, COLLECTIONS } from "@/lib/db";
 import type { VehicleLocation, Geofence } from "@/components/FlotaMap";
+import { esUnidadDesactivada } from "@/lib/samsaraUnidades";
 
 const FlotaMap = dynamic(() => import("@/components/FlotaMap"), {
   ssr: false,
@@ -281,7 +282,7 @@ function parseAll(
   const sMap = new Map<string, SamsaraStatVehicle>(); (stats.data ?? []).forEach((v) => sMap.set(v.id, v));
   const dMap = new Map<string, string>(); (assignments.data ?? []).forEach((a) => { if (a.driver?.name) dMap.set(a.id, a.driver.name); });
 
-  return (locations.data ?? []).filter((v) => v.location?.latitude && v.location?.longitude).map((v) => {
+  return (locations.data ?? []).filter((v) => v.location?.latitude && v.location?.longitude && !esUnidadDesactivada(v.name)).map((v) => {
     const meta = vMap.get(v.id), stat = sMap.get(v.id);
     const odom = stat?.obdOdometerMeters?.[0]?.value ?? stat?.gpsOdometerMeters?.[0]?.value;
     const eng  = stat?.obdEngineSeconds?.[0]?.value;
@@ -967,7 +968,7 @@ export default function FlotaEnVivoPage() {
     .sort((a, b) => sortBy === "speed" ? toKph(b.speedMph) - toKph(a.speedMph) : 0);
 
   return (
-    <div className="relative flex gap-0 rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-sm" style={{ height: "calc(100vh - 96px)" }}>
+    <div className="relative flex flex-col md:flex-row gap-0 rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-sm" style={{ height: "calc(100vh - 96px)" }}>
 
       {/* ── Productividad modal ───────────────────────────────────────────────── */}
       {showProd && (
@@ -1257,7 +1258,7 @@ export default function FlotaEnVivoPage() {
       )}
 
       {/* ── Sidebar ──────────────────────────────────────────────────────────── */}
-      <div className="w-[300px] shrink-0 flex flex-col border-r border-slate-200 bg-white">
+      <div className="w-full md:w-[300px] max-h-[45%] md:max-h-none shrink-0 flex flex-col border-b md:border-b-0 md:border-r border-slate-200 bg-white">
 
         {/* Header */}
         <div className="px-4 pt-3 pb-3 border-b border-slate-100 shrink-0">
@@ -1414,7 +1415,7 @@ export default function FlotaEnVivoPage() {
       </div>
 
       {/* ── Map area ─────────────────────────────────────────────────────────── */}
-      <div className="flex-1 min-w-0 relative">
+      <div className="flex-1 min-w-0 min-h-0 relative">
         <FlotaMap
           vehicles={vehicles}
           selectedId={selectedId}

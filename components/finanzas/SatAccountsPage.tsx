@@ -10,10 +10,12 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  ChevronsUpDown,
   Clock,
   DollarSign,
   FileSpreadsheet,
   FileText,
+  Filter,
   Link2,
   Pencil,
   Plus,
@@ -1527,6 +1529,307 @@ function paymentMonthIndex(cuenta: Cuenta): number | null {
   return isNaN(m) ? null : m - 1; // 0-indexed
 }
 
+
+// ─── Vista tipo Excel: columnas, filtros por columna, orden, acciones masivas ──
+
+function pagadoRealDe(c: Cuenta): number {
+  const sumaAbonos = Math.round((c.abonos ?? []).reduce((s, a) => s + Math.round(Number(a.monto) * 100) / 100, 0) * 100) / 100;
+  return Math.max(Math.round(Number(c.montoPagado ?? 0) * 100) / 100, sumaAbonos);
+}
+
+function saldoDe(c: Cuenta): number {
+  return Math.round((Math.round(Number(c.total) * 100) / 100 - pagadoRealDe(c)) * 100) / 100;
+}
+
+function fechaIsoDe(c: Cuenta): string {
+  return c.fecha.includes("/") ? displayToISO(c.fecha) : c.fecha;
+}
+
+type ColKey =
+  | "estadoSAT" | "tipo" | "fecha" | "serie" | "folio" | "rfc" | "contraparte"
+  | "subtotal" | "iva" | "total" | "formaPago" | "banco" | "pagado" | "saldo" | "categoria";
+
+type SortSpec = { key: ColKey; dir: "asc" | "desc" } | null;
+
+const COL_TEXTO: Partial<Record<ColKey, (c: Cuenta) => string>> = {
+  estadoSAT: (c) => c.estadoSAT || "Vigente",
+  tipo: (c) => c.tipo || "Factura",
+  fecha: (c) => mesLabel(`${fechaIsoDe(c).slice(0, 7)}-01`),
+  serie: (c) => c.serie || "F",
+  rfc: (c) => c.rfc || "—",
+  contraparte: (c) => c.contraparte || "—",
+  formaPago: (c) => c.formaPago || "—",
+  banco: (c) => c.banco || "—",
+  categoria: (c) => c.categoria || "Sin categoría",
+};
+
+const COL_ORDEN: Record<ColKey, (c: Cuenta) => number | string> = {
+  estadoSAT: (c) => c.estadoSAT || "Vigente",
+  tipo: (c) => c.tipo || "Factura",
+  fecha: (c) => fechaIsoDe(c),
+  serie: (c) => c.serie || "F",
+  folio: (c) => c.folio || "",
+  rfc: (c) => c.rfc || "",
+  contraparte: (c) => c.contraparte || "",
+  subtotal: (c) => Number(c.subtotal) || 0,
+  iva: (c) => Number(c.iva) || 0,
+  total: (c) => Number(c.total) || 0,
+  formaPago: (c) => c.formaPago || "",
+  banco: (c) => c.banco || "",
+  pagado: (c) => pagadoRealDe(c),
+  saldo: (c) => (c.estadoSAT === "Cancelado" ? 0 : saldoDe(c)),
+  categoria: (c) => c.categoria || "",
+};
+
+function compararCuentas(a: Cuenta, b: Cuenta, sort: NonNullable<SortSpec>): number {
+  const va = COL_ORDEN[sort.key](a);
+  const vb = COL_ORDEN[sort.key](b);
+  const r = typeof va === "number" && typeof vb === "number"
+    ? va - vb
+    : String(va).localeCompare(String(vb), "es", { numeric: true, sensitivity: "base" });
+  return sort.dir === "asc" ? r : -r;
+}
+
+type MotivoExclusion = "Cancelada" | "Ya liquidada" | "Nota de crédito" | "Complemento de pago";
+
+function motivoNoPagable(c: Cuenta): MotivoExclusion | null {
+  if (c.estadoSAT === "Cancelado") return "Cancelada";
+  if (c.tipo === "Nota de Crédito") return "Nota de crédito";
+  if (c.tipo === "Complemento de Pago") return "Complemento de pago";
+  if (saldoDe(c) < 0.5) return "Ya liquidada";
+  return null;
+}
+
+function HeaderFilter({
+  label,
+  options,
+  selected,
+  onChange,
+}: {
+  label: string;
+  options: { value: string; count: number }[];
+  selected: Set<string> | undefined;
+  onChange: (v: Set<string>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const activo = !!selected && selected.size > 0;
+
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = btnRef.current?.getBoundingClientRect();
+      if (r) setPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 272)) });
+    };
+    place();
+    const close = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!panelRef.current?.contains(t) && !btnRef.current?.contains(t)) setOpen(false);
+    };
+    const onScroll = (e: Event) => { if (!panelRef.current?.contains(e.target as Node)) place(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", place);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open]);
+
+  const visibles = search ? options.filter((o) => o.value.toLowerCase().includes(search.toLowerCase())) : options;
+
+  function toggle(v: string) {
+    const next = new Set(selected ?? []);
+    if (next.has(v)) next.delete(v); else next.add(v);
+    onChange(next);
+  }
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setSearch(""); setOpen((v) => !v); }}
+        title={activo ? `Filtrando ${label}: ${selected!.size}` : `Filtrar ${label}`}
+        aria-label={`Filtrar ${label}`}
+        className={`ml-1 inline-flex items-center justify-center rounded p-0.5 cursor-pointer ${activo ? "bg-[#1E5FA6] text-white" : "text-gray-500 hover:bg-black/10"}`}
+      >
+        <Filter size={10} />
+      </button>
+      {open && pos && createPortal(
+        <div
+          ref={panelRef}
+          style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 9999 }}
+          className="w-64 rounded-lg border border-gray-300 bg-white text-gray-800 shadow-xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="border-b border-gray-200 p-2">
+            <div className="relative">
+              <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <input
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar…"
+                className="w-full rounded border border-gray-300 py-1 pl-6 pr-2 text-xs focus:border-[#1E5FA6] focus:outline-none"
+              />
+            </div>
+          </div>
+          <div className="max-h-64 overflow-y-auto py-1">
+            {!search && (
+              <button type="button" onClick={() => onChange(new Set())} className="flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-gray-100 cursor-pointer">
+                <span className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${!activo ? "border-[#1E5FA6] bg-[#1E5FA6]" : "border-gray-400"}`}>
+                  {!activo && <Check size={9} className="text-white" />}
+                </span>
+                (Seleccionar todo)
+              </button>
+            )}
+            {visibles.length === 0 && <p className="px-3 py-3 text-center text-xs text-gray-400">Sin resultados</p>}
+            {visibles.map((o) => {
+              const on = !!selected?.has(o.value);
+              return (
+                <button key={o.value} type="button" onClick={() => toggle(o.value)} className="flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-gray-100 cursor-pointer">
+                  <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${on ? "border-[#1E5FA6] bg-[#1E5FA6]" : "border-gray-400"}`}>
+                    {on && <Check size={9} className="text-white" />}
+                  </span>
+                  <span className="truncate text-left">{o.value}</span>
+                  <span className="ml-auto text-[10px] text-gray-400 tabular-nums">{o.count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {activo && (
+            <div className="flex items-center justify-between border-t border-gray-200 px-3 py-1.5">
+              <span className="text-[10px] text-gray-500">{selected!.size} seleccionado{selected!.size !== 1 ? "s" : ""}</span>
+              <button type="button" onClick={() => onChange(new Set())} className="text-[10px] font-semibold text-[#1E5FA6] hover:underline cursor-pointer">
+                Quitar filtro
+              </button>
+            </div>
+          )}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+function BulkPagoModal({
+  kind,
+  elegibles,
+  excluidas,
+  onClose,
+  onConfirm,
+}: {
+  kind: SatDownloadKind;
+  elegibles: Cuenta[];
+  excluidas: { cuenta: Cuenta; motivo: MotivoExclusion }[];
+  onClose: () => void;
+  onConfirm: (data: { fecha: string; metodoPago: string; banco: string; referencia: string }) => Promise<void>;
+}) {
+  const isCxc = kind === "cxc";
+  const [fecha, setFecha] = useState(todayISO());
+  const [metodoPago, setMetodoPago] = useState("");
+  const [banco, setBanco] = useState("");
+  const [referencia, setReferencia] = useState("");
+  const [saving, setSaving] = useState(false);
+  const totalSaldo = Math.round(elegibles.reduce((s, c) => s + saldoDe(c), 0) * 100) / 100;
+  const resumenExcluidas = excluidas.reduce<Record<string, number>>((acc, e) => {
+    acc[e.motivo] = (acc[e.motivo] ?? 0) + 1;
+    return acc;
+  }, {});
+  const inp = "w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-gray-900 text-sm focus:outline-none focus:border-[#CC2229]/60";
+  const lbl = "block text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-1.5";
+  const accion = isCxc ? "cobradas" : "pagadas";
+
+  async function confirmar() {
+    if (!metodoPago || elegibles.length === 0) return;
+    setSaving(true);
+    try {
+      await onConfirm({ fecha, metodoPago, banco: metodoPago === "Efectivo" ? "" : banco, referencia: referencia.trim() });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/60" />
+      <div role="dialog" aria-label={`Marcar como ${accion}`} className="relative w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+          <h2 className="text-sm font-semibold text-gray-900">Marcar como {accion}</h2>
+          <button onClick={onClose} disabled={saving} className="rounded-xl p-2 text-gray-400 hover:bg-gray-100 cursor-pointer" aria-label="Cerrar"><X size={16} /></button>
+        </div>
+        <div className="space-y-4 px-6 py-5">
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-1.5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-gray-500">Facturas a liquidar</span>
+              <span className="font-semibold text-gray-900">{elegibles.length}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-gray-500">Saldo total que se registrará</span>
+              <span className="font-bold text-emerald-700">{currency(totalSaldo)}</span>
+            </div>
+            <p className="pt-1 text-[11px] text-gray-500">Se registra un {isCxc ? "cobro" : "pago"} por el saldo pendiente de cada factura.</p>
+          </div>
+          {excluidas.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+              <p className="font-semibold">No se incluyen {excluidas.length}:</p>
+              <p className="mt-0.5">{Object.entries(resumenExcluidas).map(([m, n]) => `${n} ${m.toLowerCase()}`).join(" · ")}</p>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={lbl}>Fecha</label>
+              <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={inp} />
+            </div>
+            <div>
+              <label className={lbl}>Método de pago *</label>
+              <select value={metodoPago} onChange={(e) => setMetodoPago(e.target.value)} className={inp}>
+                <option value="">Seleccionar</option>
+                {METODOS_PAGO_ABONO.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {(metodoPago === "Transferencia" || metodoPago === "Tarjeta") && (
+              <div>
+                <label className={lbl}>Banco</label>
+                <select value={banco} onChange={(e) => setBanco(e.target.value)} className={inp}>
+                  <option value="">Seleccionar</option>
+                  {BANCOS.map((b) => <option key={b} value={b}>{b}</option>)}
+                </select>
+              </div>
+            )}
+            <div className={metodoPago === "Transferencia" || metodoPago === "Tarjeta" ? "" : "col-span-2"}>
+              <label className={lbl}>Referencia</label>
+              <input type="text" value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="Opcional" className={inp} />
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end gap-3 border-t border-gray-100 px-6 py-4">
+          <button onClick={onClose} disabled={saving} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-600 hover:text-gray-900 cursor-pointer">Cancelar</button>
+          <button
+            onClick={confirmar}
+            disabled={saving || !metodoPago || elegibles.length === 0}
+            className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+          >
+            {saving ? <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" /> : <CheckCircle2 size={15} />}
+            {saving ? "Guardando…" : `Marcar ${elegibles.length} como ${accion}`}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function ExcelTable({
   filtered,
   kind,
@@ -1538,9 +1841,25 @@ function ExcelTable({
   ncYaAplicadaMap,
   onAplicarNC,
   categorias,
+  selected,
+  onToggle,
+  onToggleAll,
+  sort,
+  onSort,
+  colFilters,
+  onColFilter,
+  getColOptions,
 }: {
   filtered: Cuenta[];
   kind: SatDownloadKind;
+  selected: Set<string>;
+  onToggle: (id: string, checked: boolean, shift: boolean) => void;
+  onToggleAll: (checked: boolean) => void;
+  sort: SortSpec;
+  onSort: (key: ColKey) => void;
+  colFilters: Partial<Record<ColKey, Set<string>>>;
+  onColFilter: (key: ColKey, v: Set<string>) => void;
+  getColOptions: (key: ColKey) => { value: string; count: number }[];
   onAbono: (c: Cuenta) => void;
   onEdit: (c: Cuenta) => void;
   onDelete: (c: Cuenta) => void;
@@ -1578,7 +1897,14 @@ function ExcelTable({
   const abonoLabel = isCxc ? "Abono" : "Pagado";
   // Columns matching original XLSX order:
   // Estado SAT | Tipo | Fecha Emision | Serie | Folio | RFC | Nombre | SubTotal | IVA 16% | Total | FormaDePago | COSEC. TC | Abono | Saldo | [Categoría (CxP only)] | Actions
-  const numCols = isCxc ? 15 : 16;
+  const numCols = isCxc ? 16 : 17;
+  const ids = filtered.map((c) => c.id).filter((id): id is string => !!id);
+  const allSel = ids.length > 0 && ids.every((id) => selected.has(id));
+  const someSel = ids.some((id) => selected.has(id));
+  const seleccionadas = filtered.filter((c) => c.id && selected.has(c.id));
+  const selTotal = seleccionadas.reduce((s, c) => s + (c.estadoSAT === "Cancelado" ? 0 : Number(c.total) || 0), 0);
+  const selSaldo = seleccionadas.reduce((s, c) => s + (c.estadoSAT === "Cancelado" ? 0 : Math.max(0, saldoDe(c))), 0);
+  const agruparPorMes = !sort || sort.key === "fecha";
 
   return (
     <div className="bg-white border border-gray-300 rounded-xl overflow-hidden shadow-sm">
@@ -1616,35 +1942,69 @@ function ExcelTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs border-collapse" style={{ minWidth: "1200px" }}>
+      <div className="overflow-auto max-h-[70vh]">
+        <table className="w-full text-xs border-collapse" style={{ minWidth: "1240px" }}>
           <thead>
             <tr className="bg-[#CFE2F3] border-b-2 border-[#9FC5E8]">
-              {[
-                { label: "Estado SAT", right: false },
-                { label: "Tipo", right: false },
-                { label: "Fecha Emision", right: false },
-                { label: "Serie", right: false },
-                { label: "Folio", right: false },
-                { label: rfcLabel, right: false },
-                { label: contraparteLabel, right: false },
-                { label: "SubTotal", right: true },
-                { label: "IVA 16%", right: true },
-                { label: "Total", right: true },
-                { label: "FormaDePago", right: false },
-                { label: "COSEC. TC", right: false },
-                { label: abonoLabel, right: true },
-                { label: "Saldo", right: true },
-                ...(!isCxc ? [{ label: "Categoría", right: false }] : []),
-                { label: "", right: false },
-              ].map(({ label, right }) => (
-                <th
-                  key={label}
-                  className={`px-2 py-2 font-bold text-gray-800 whitespace-nowrap border-r border-[#A8C8E8] last:border-r-0 ${right ? "text-right" : "text-left"}`}
-                >
-                  {label}
-                </th>
-              ))}
+              <th className="sticky top-0 z-10 bg-[#CFE2F3] w-8 px-2 py-2 border-r border-[#A8C8E8]">
+                <input
+                  type="checkbox"
+                  aria-label="Seleccionar todo lo visible"
+                  checked={allSel}
+                  ref={(el) => { if (el) el.indeterminate = someSel && !allSel; }}
+                  onChange={(e) => onToggleAll(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#1E5FA6] cursor-pointer"
+                />
+              </th>
+              {([
+                { key: "estadoSAT", label: "Estado SAT", right: false },
+                { key: "tipo", label: "Tipo", right: false },
+                { key: "fecha", label: "Fecha Emision", right: false },
+                { key: "serie", label: "Serie", right: false },
+                { key: "folio", label: "Folio", right: false },
+                { key: "rfc", label: rfcLabel, right: false },
+                { key: "contraparte", label: contraparteLabel, right: false },
+                { key: "subtotal", label: "SubTotal", right: true },
+                { key: "iva", label: "IVA 16%", right: true },
+                { key: "total", label: "Total", right: true },
+                { key: "formaPago", label: "FormaDePago", right: false },
+                { key: "banco", label: "COSEC. TC", right: false },
+                { key: "pagado", label: abonoLabel, right: true },
+                { key: "saldo", label: "Saldo", right: true },
+                ...(!isCxc ? [{ key: "categoria", label: "Categoría", right: false }] : []),
+              ] as { key: ColKey; label: string; right: boolean }[]).map(({ key, label, right }) => {
+                const activo = sort?.key === key;
+                return (
+                  <th
+                    key={key}
+                    aria-sort={activo ? (sort!.dir === "asc" ? "ascending" : "descending") : undefined}
+                    className={`sticky top-0 z-10 bg-[#CFE2F3] px-2 py-2 font-bold text-gray-800 whitespace-nowrap border-r border-[#A8C8E8] ${right ? "text-right" : "text-left"}`}
+                  >
+                    <span className={`inline-flex items-center ${right ? "justify-end" : ""}`}>
+                      <button
+                        type="button"
+                        onClick={() => onSort(key)}
+                        title="Ordenar"
+                        className="inline-flex items-center gap-0.5 hover:underline cursor-pointer"
+                      >
+                        {label}
+                        {activo
+                          ? (sort!.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
+                          : <ChevronsUpDown size={10} className="text-gray-400" />}
+                      </button>
+                      {COL_TEXTO[key] && (
+                        <HeaderFilter
+                          label={label}
+                          options={getColOptions(key)}
+                          selected={colFilters[key]}
+                          onChange={(v) => onColFilter(key, v)}
+                        />
+                      )}
+                    </span>
+                  </th>
+                );
+              })}
+              <th className="sticky top-0 z-10 bg-[#CFE2F3] px-2 py-2" />
             </tr>
           </thead>
           <tbody>
@@ -1657,7 +2017,8 @@ function ExcelTable({
             ) : (() => {
               // Group by emission month (same as XLSX organizes by ENERO, FEBRERO, etc.)
               const groups: { month: string; items: Cuenta[] }[] = [];
-              filtered.forEach((c) => {
+              if (!agruparPorMes) groups.push({ month: "", items: filtered });
+              else filtered.forEach((c) => {
                 const iso = c.fecha.includes("/") ? displayToISO(c.fecha) : c.fecha;
                 const month = iso.slice(0, 7);
                 const last = groups[groups.length - 1];
@@ -1667,13 +2028,13 @@ function ExcelTable({
 
               return groups.flatMap(({ month, items }) => {
                 const monthLbl = mesLabel(`${month}-01`).toUpperCase();
-                const grpTotal = items.reduce((s, c) => s + c.total, 0);
-                const grpPagado = items.reduce((s, c) => s + c.montoPagado, 0);
+                const grpTotal = items.reduce((s, c) => s + (Number(c.total) || 0), 0);
+                const grpPagado = items.reduce((s, c) => s + (Number(c.montoPagado) || 0), 0);
                 const grpSaldo = Math.round((grpTotal - grpPagado) * 100) / 100;
 
                 return [
                   // Month group header — matches Excel's month grouping rows
-                  <tr key={`grp-${month}`} className="bg-[#CFE2F3] border-y-2 border-[#9FC5E8]">
+                  agruparPorMes && <tr key={`grp-${month}`} className="bg-[#CFE2F3] border-y-2 border-[#9FC5E8]">
                     <td colSpan={numCols} className="px-3 py-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-extrabold text-gray-800 tracking-wide">{monthLbl}</span>
@@ -1720,9 +2081,21 @@ function ExcelTable({
                         key={c.id ?? `${month}-${i}`}
                         style={rowStyle(c)}
                         title={rowTitle}
-                        className="border-b border-black/10 cursor-pointer transition-colors hover:brightness-95"
+                        className={`border-b border-black/10 cursor-pointer transition-colors hover:brightness-95 ${c.id && selected.has(c.id) ? "outline outline-2 -outline-offset-2 outline-[#1E5FA6]" : ""}`}
                         onClick={() => onEdit(c)}
                       >
+                        <td className="px-2 py-1 border-r border-black/10" onClick={(e) => e.stopPropagation()}>
+                          {c.id && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Seleccionar ${c.folio || c.contraparte}`}
+                              checked={selected.has(c.id)}
+                              onChange={() => {}}
+                              onClick={(e) => onToggle(c.id!, !selected.has(c.id!), e.shiftKey)}
+                              className="h-3.5 w-3.5 accent-[#1E5FA6] cursor-pointer"
+                            />
+                          )}
+                        </td>
                         {/* Estado SAT */}
                         <td className="px-2 py-1 whitespace-nowrap border-r border-black/10 font-medium">
                           {c.estadoSAT}
@@ -1857,8 +2230,15 @@ function ExcelTable({
         </table>
       </div>
       {/* Footer count */}
-      <div className="px-4 py-2 bg-[#F0F0F0] border-t border-gray-200">
-        <span className="text-[10px] text-gray-500">{filtered.length} {filtered.length === 1 ? "registro" : "registros"} · pasa el cursor sobre una fila para ver el mes de pago</span>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 bg-[#F0F0F0] border-t border-gray-200">
+        <span className="text-[10px] text-gray-500">{filtered.length} {filtered.length === 1 ? "registro" : "registros"} · Shift + clic para seleccionar un rango</span>
+        {seleccionadas.length > 0 && (
+          <span className="ml-auto flex items-center gap-4 text-[11px] text-gray-700 tabular-nums">
+            <span><strong>{seleccionadas.length}</strong> seleccionada{seleccionadas.length !== 1 ? "s" : ""}</span>
+            <span>Suma total: <strong>{currency(selTotal)}</strong></span>
+            <span>Suma saldo: <strong className="text-red-700">{currency(selSaldo)}</strong></span>
+          </span>
+        )}
       </div>
     </div>
   );
@@ -2032,6 +2412,12 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
   const [filterCategoria, setFilterCategoria] = useState("todos");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<"dark" | "excel">("excel");
+  const [sort, setSort] = useState<SortSpec>(null);
+  const [colFilters, setColFilters] = useState<Partial<Record<ColKey, Set<string>>>>({});
+  const [bulkPagoOpen, setBulkPagoOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkCategoria, setBulkCategoria] = useState("");
+  const lastToggledId = useRef<string | null>(null);
   const [categoriasGuardadas, setCategoriasGuardadas] = useState<string[]>([]);
 
   useEffect(() => {
@@ -2100,7 +2486,7 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
     return Array.from(set).sort();
   }, [cuentas]);
 
-  const filtered = useMemo(() => {
+  const baseFiltered = useMemo(() => {
     const q = query.toLowerCase();
     return cuentas.filter((c) => {
       // Filtro por status
@@ -2137,15 +2523,80 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
         (c.rfc ?? "").toLowerCase().includes(q) ||
         (c.banco ?? "").toLowerCase().includes(q)
       );
-    }).sort((a, b) => {
-      const toIso = (f: string) => f.includes("/") ? displayToISO(f) : f;
-      const byFecha = toIso(b.fecha).localeCompare(toIso(a.fecha));
-      if (byFecha !== 0) return byFecha;
-      return b.folio.localeCompare(a.folio, undefined, { numeric: true });
     });
   }, [cuentas, query, filterStatus, filterMes, filterTipo, filterEstadoSAT, filterContraparte, filterFormaPago, filterCategoria, isCxc]);
 
-  useEffect(() => { setCurrentPage(0); }, [query, filterStatus, filterMes, filterTipo, filterEstadoSAT, filterContraparte, filterFormaPago, filterCategoria]);
+  const pasaFiltrosColumna = (c: Cuenta, excepto?: ColKey) =>
+    (Object.entries(colFilters) as [ColKey, Set<string> | undefined][]).every(([key, vals]) =>
+      key === excepto || !vals || vals.size === 0 || vals.has(COL_TEXTO[key]!(c)),
+    );
+
+  const filtered = useMemo(() => {
+    const rows = baseFiltered.filter((c) => pasaFiltrosColumna(c));
+    return rows.sort((a, b) => {
+      if (sort) {
+        const r = compararCuentas(a, b, sort);
+        if (r !== 0) return r;
+      }
+      const byFecha = fechaIsoDe(b).localeCompare(fechaIsoDe(a));
+      if (byFecha !== 0) return byFecha;
+      return b.folio.localeCompare(a.folio, undefined, { numeric: true });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseFiltered, colFilters, sort]);
+
+  function getColOptions(key: ColKey): { value: string; count: number }[] {
+    const getter = COL_TEXTO[key];
+    if (!getter) return [];
+    const counts = new Map<string, number>();
+    baseFiltered.forEach((c) => {
+      if (!pasaFiltrosColumna(c, key)) return;
+      const v = getter(c);
+      counts.set(v, (counts.get(v) ?? 0) + 1);
+    });
+    (colFilters[key] ?? new Set<string>()).forEach((v) => { if (!counts.has(v)) counts.set(v, 0); });
+    const entries = Array.from(counts.entries()).map(([value, count]) => ({ value, count }));
+    if (key === "fecha") {
+      const isoDe = (lbl: string) => {
+        const [m, y] = lbl.split(" ");
+        return `${y}-${String(MESES.indexOf(m) + 1).padStart(2, "0")}`;
+      };
+      return entries.sort((a, b) => isoDe(b.value).localeCompare(isoDe(a.value)));
+    }
+    return entries.sort((a, b) => a.value.localeCompare(b.value, "es", { sensitivity: "base" }));
+  }
+
+  function handleSort(key: ColKey) {
+    setSort((prev) => (!prev || prev.key !== key ? { key, dir: "asc" } : prev.dir === "asc" ? { key, dir: "desc" } : null));
+  }
+
+  function handleColFilter(key: ColKey, vals: Set<string>) {
+    setColFilters((prev) => ({ ...prev, [key]: vals }));
+  }
+
+  const hayFiltrosColumna = Object.values(colFilters).some((v) => v && v.size > 0);
+  const hayFiltros = hayFiltrosColumna || !!query || filterStatus !== "todos" || filterTipo !== "todos" ||
+    filterEstadoSAT !== "todos" || filterContraparte.size > 0 || filterFormaPago.size > 0 || filterCategoria !== "todos" || !!sort;
+
+  function limpiarFiltros() {
+    setColFilters({});
+    setSort(null);
+    setQuery("");
+    setFilterStatus("todos");
+    setFilterTipo("todos");
+    setFilterEstadoSAT("todos");
+    setFilterContraparte(new Set());
+    setFilterFormaPago(new Set());
+    setFilterCategoria("todos");
+  }
+
+  // Solo cuentan las filas visibles: las acciones masivas nunca tocan registros ocultos por un filtro.
+  const seleccion = useMemo(() => {
+    const visibles = new Set(filtered.map((c) => c.id).filter(Boolean) as string[]);
+    return new Set([...selected].filter((id) => visibles.has(id)));
+  }, [selected, filtered]);
+
+  useEffect(() => { setCurrentPage(0); }, [query, filterStatus, filterMes, filterTipo, filterEstadoSAT, filterContraparte, filterFormaPago, filterCategoria, colFilters, sort]);
 
   const paginatedRows = pageSize === -1 ? filtered : filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
   const totalPages = pageSize === -1 ? 1 : Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -2153,11 +2604,11 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
   // KPIs — facturas canceladas no cuentan en saldos ni conteos financieros
   const canceladas = filtered.filter((c) => c.estadoSAT === "Cancelado");
   const activas = filtered.filter((c) => c.estadoSAT !== "Cancelado");
-  const totalFacturadoBruto = filtered.reduce((s, c) => s + c.total, 0);
-  const totalCanceladas = canceladas.reduce((s, c) => s + c.total, 0);
-  const totalFacturadoNeto = activas.reduce((s, c) => s + c.total, 0);
+  const totalFacturadoBruto = filtered.reduce((s, c) => s + (Number(c.total) || 0), 0);
+  const totalCanceladas = canceladas.reduce((s, c) => s + (Number(c.total) || 0), 0);
+  const totalFacturadoNeto = activas.reduce((s, c) => s + (Number(c.total) || 0), 0);
   const totalPendiente = activas.filter((c) => c.status !== "Pagado").reduce((s, c) => s + (c.total - c.montoPagado), 0);
-  const totalCobrado = activas.reduce((s, c) => s + c.montoPagado, 0);
+  const totalCobrado = activas.reduce((s, c) => s + (Number(c.montoPagado) || 0), 0);
 
   // Cobrado en el período — suma de abonos de TODAS las cuentas activas (no canceladas).
   // Cuando hay mes filtrado: solo abonos cuya fecha cae en ese mes (aunque la factura sea de otro mes).
@@ -2258,20 +2709,35 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
   }
 
   async function handleBulkDelete() {
-    if (!confirm(`¿Eliminar ${selected.size} registro${selected.size !== 1 ? "s" : ""}? Esta acción no se puede deshacer.`)) return;
-    const ids = Array.from(selected);
+    if (!confirm(`¿Eliminar ${seleccion.size} registro${seleccion.size !== 1 ? "s" : ""}? Esta acción no se puede deshacer.`)) return;
+    const ids = Array.from(seleccion);
     setSelected(new Set());
     await Promise.all(ids.map((id) => deleteDocument(collection, id)));
     showToast("success", "Registros eliminados", `${ids.length} documento${ids.length !== 1 ? "s" : ""} eliminado${ids.length !== 1 ? "s" : ""}`);
   }
 
-  function toggleSelect(id: string, checked: boolean) {
-    setSelected((s) => { const n = new Set(s); checked ? n.add(id) : n.delete(id); return n; });
+  function toggleSelect(id: string, checked: boolean, shift = false) {
+    const anchor = lastToggledId.current;
+    setSelected((s) => {
+      const n = new Set(s);
+      if (shift && anchor && anchor !== id) {
+        const orden = filtered.map((c) => c.id);
+        const a = orden.indexOf(anchor);
+        const b = orden.indexOf(id);
+        if (a >= 0 && b >= 0) {
+          orden.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((rid) => { if (rid) { if (checked) n.add(rid); else n.delete(rid); } });
+          return n;
+        }
+      }
+      if (checked) n.add(id); else n.delete(id);
+      return n;
+    });
+    lastToggledId.current = id;
   }
 
   const filteredIds = filtered.map((c) => c.id!).filter(Boolean);
-  const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selected.has(id));
-  const someSelected = filteredIds.some((id) => selected.has(id));
+  const allSelected = filteredIds.length > 0 && filteredIds.every((id) => seleccion.has(id));
+  const someSelected = filteredIds.some((id) => seleccion.has(id));
 
   function toggleSelectAll(checked: boolean) {
     setSelected((s) => {
@@ -2281,7 +2747,7 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
     });
   }
 
-  async function handleAbono(cuenta: Cuenta, abonos: Abono[]) {
+  async function handleAbono(cuenta: Cuenta, abonos: Abono[], opts?: { silent?: boolean }) {
     const montoTotal = Math.round(abonos.reduce((s, a) => s + Number(a.monto), 0) * 100) / 100;
     const nuevoMontoPagado = Math.round((Number(cuenta.montoPagado) + montoTotal) * 100) / 100;
     const nuevosAbonos = [...(cuenta.abonos ?? []), ...abonos];
@@ -2302,6 +2768,7 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
       }));
     }
     await Promise.all(saves);
+    if (opts?.silent) return;
     const label = abonos.length > 1
       ? `${abonos.length} exhibiciones · ${currency(montoTotal)}`
       : currency(abonos[0].monto);
@@ -2312,13 +2779,18 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
     const abono = cuenta.abonos?.[index];
     if (!abono) return;
     if (!confirm(`¿Revertir el ${isCxc ? "cobro" : "pago"} de ${currency(abono.monto)} del ${abono.fecha}?`)) return;
+    await quitarAbono(cuenta, index);
+    showToast("success", isCxc ? "Cobro revertido" : "Pago revertido", `${currency(abono.monto)} · ${cuenta.contraparte}`);
+  }
+
+  async function quitarAbono(cuenta: Cuenta, index: number) {
     const nuevosAbonos = (cuenta.abonos ?? []).filter((_, i) => i !== index);
     const nuevoMontoPagado = Math.round(nuevosAbonos.reduce((sum, a) => sum + Number(a.monto), 0) * 100) / 100;
     const updatedCuenta: Cuenta = {
       ...cuenta,
       abonos: nuevosAbonos,
       montoPagado: nuevoMontoPagado,
-      status: computeStatus({ ...cuenta, montoPagado: nuevoMontoPagado }),
+      status: computeStatus({ ...cuenta, montoPagado: nuevoMontoPagado, abonos: nuevosAbonos }),
     };
     const { id, ...data } = updatedCuenta;
     const saves: Promise<unknown>[] = [upsertDocument(collection, id!, withPlantaTag(data))];
@@ -2328,7 +2800,80 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
       }));
     }
     await Promise.all(saves);
-    showToast("success", isCxc ? "Cobro revertido" : "Pago revertido", `${currency(abono.monto)} · ${cuenta.contraparte}`);
+  }
+
+  const seleccionadasVisibles = filtered.filter((c) => c.id && seleccion.has(c.id));
+  const bulkElegibles = seleccionadasVisibles.filter((c) => !motivoNoPagable(c));
+  const bulkExcluidas = seleccionadasVisibles
+    .map((c) => ({ cuenta: c, motivo: motivoNoPagable(c) }))
+    .filter((e): e is { cuenta: Cuenta; motivo: MotivoExclusion } => !!e.motivo);
+  const ultimoAbonoReal = (c: Cuenta) => {
+    const ab = c.abonos ?? [];
+    for (let j = ab.length - 1; j >= 0; j--) if (Number(ab[j].monto) > 0) return j;
+    return -1;
+  };
+  const bulkRevertibles = seleccionadasVisibles.filter((c) => c.estadoSAT !== "Cancelado" && ultimoAbonoReal(c) >= 0);
+
+  async function ejecutarEnLote(cuentasLote: Cuenta[], accion: (c: Cuenta) => Promise<void>) {
+    const resultados = await Promise.allSettled(cuentasLote.map((c) => accion(c)));
+    const fallidas = cuentasLote.filter((_, i) => resultados[i].status === "rejected");
+    resultados.forEach((r, i) => { if (r.status === "rejected") console.error("[cxc/cxp] lote:", cuentasLote[i].folio, r.reason); });
+    return { ok: cuentasLote.length - fallidas.length, fallidas };
+  }
+
+  async function handleBulkPago(data: { fecha: string; metodoPago: string; banco: string; referencia: string }) {
+    const lote = bulkElegibles.map((c) => cuentas.find((x) => x.id === c.id) ?? c).filter((c) => !motivoNoPagable(c));
+    setBulkBusy(true);
+    try {
+      const { ok, fallidas } = await ejecutarEnLote(lote, (c) => handleAbono(c, [{
+        fecha: isoToDisplay(data.fecha),
+        monto: saldoDe(c),
+        metodoPago: data.metodoPago,
+        ...(data.banco ? { banco: data.banco } : {}),
+        ...(data.referencia ? { referencia: data.referencia } : {}),
+      }], { silent: true }));
+      const montoOk = lote.filter((c) => !fallidas.includes(c)).reduce((s, c) => s + saldoDe(c), 0);
+      if (ok > 0) showToast("success", isCxc ? "Cobros registrados" : "Pagos registrados", `${ok} factura${ok !== 1 ? "s" : ""} · ${currency(montoOk)}`);
+      if (fallidas.length > 0) {
+        showToast("error", "Algunas no se guardaron", `${fallidas.length}: ${fallidas.map((c) => c.folio || c.contraparte).slice(0, 5).join(", ")}. Intenta de nuevo.`);
+        setSelected(new Set(fallidas.map((c) => c.id!)));
+      } else {
+        setSelected(new Set());
+      }
+      setBulkPagoOpen(false);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function handleBulkRevertir() {
+    const lote = bulkRevertibles;
+    if (lote.length === 0) return;
+    const monto = lote.reduce((s, c) => s + Number(c.abonos![ultimoAbonoReal(c)].monto), 0);
+    if (!confirm(`¿Revertir el último ${isCxc ? "cobro" : "pago"} de ${lote.length} factura${lote.length !== 1 ? "s" : ""} (${currency(monto)} en total)?`)) return;
+    setBulkBusy(true);
+    try {
+      const { ok, fallidas } = await ejecutarEnLote(lote, (c) => quitarAbono(c, ultimoAbonoReal(c)));
+      if (ok > 0) showToast("success", isCxc ? "Cobros revertidos" : "Pagos revertidos", `${ok} factura${ok !== 1 ? "s" : ""}`);
+      if (fallidas.length > 0) showToast("error", "Algunas no se revirtieron", `${fallidas.length} factura${fallidas.length !== 1 ? "s" : ""}. Intenta de nuevo.`);
+      setSelected(new Set(fallidas.map((c) => c.id!)));
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function handleBulkCategoria(cat: string) {
+    const lote = seleccionadasVisibles;
+    if (!cat || lote.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const { ok, fallidas } = await ejecutarEnLote(lote, (c) => handleCategoriaChange(c, cat));
+      if (ok > 0) showToast("success", "Categoría asignada", `${cat} · ${ok} factura${ok !== 1 ? "s" : ""}`);
+      if (fallidas.length > 0) showToast("error", "Algunas no se actualizaron", `${fallidas.length} factura${fallidas.length !== 1 ? "s" : ""}.`);
+      setBulkCategoria("");
+    } finally {
+      setBulkBusy(false);
+    }
   }
 
   async function handleEditAbono(cuenta: Cuenta, index: number, updatedAbono: Abono) {
@@ -2339,7 +2884,7 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
       ...cuenta,
       abonos: nuevosAbonos,
       montoPagado: nuevoMontoPagado,
-      status: computeStatus({ ...cuenta, montoPagado: nuevoMontoPagado }),
+      status: computeStatus({ ...cuenta, montoPagado: nuevoMontoPagado, abonos: nuevosAbonos }),
     };
     const { id, ...data } = updatedCuenta;
     const saves: Promise<unknown>[] = [upsertDocument(collection, id!, withPlantaTag(data))];
@@ -2472,10 +3017,10 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
     showToast("success", "Carga masiva completada", `${items.length} registros importados`);
   }
 
-  function exportXLSX() {
+  function exportXLSX(fuente: Cuenta[] = filtered, sufijo = "") {
     const XLSX = require("xlsx");
     const contraparteTitulo = isCxc ? "Receptor" : "Emisor";
-    const rows = filtered.map((c) => {
+    const rows = fuente.map((c) => {
       const saldo = c.total - c.montoPagado;
       const base: Record<string, string | number> = {
         "Estado SAT": c.estadoSAT ?? "",
@@ -2511,7 +3056,7 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, isCxc ? "CxC" : "CxP");
-    XLSX.writeFile(wb, `${isCxc ? "cxc" : "cxp"}-${todayCST()}.xlsx`);
+    XLSX.writeFile(wb, `${isCxc ? "cxc" : "cxp"}-${todayCST()}${sufijo}.xlsx`);
   }
 
   const contraparteLabel = isCxc ? "Nombre Receptor" : "Nombre Emisor";
@@ -2523,7 +3068,7 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
         <p className="text-xs text-gray-500">{filtered.length} documentos</p>
         <div className="flex items-center gap-2">
           <button
-            onClick={exportXLSX}
+            onClick={() => exportXLSX()}
             disabled={filtered.length === 0}
             className="flex items-center gap-2 border border-[#3A3A3A] bg-[#242424] px-3 py-2 text-sm text-gray-300 hover:border-emerald-500/50 hover:text-emerald-300 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
@@ -2569,13 +3114,13 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
             </div>
 
             {/* 3 métricas */}
-            <div className="grid grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6">
               <div>
                 <p className="text-[0.65rem] font-bold uppercase tracking-wider text-slate-400 dark:text-gray-500 mb-2">Total emitido</p>
                 <p className="text-2xl font-bold text-slate-900 dark:text-white leading-none tabular-nums">{currency(totalFacturadoBruto)}</p>
                 <p className="text-xs text-slate-400 dark:text-gray-500 mt-1.5">{filtered.length} {filtered.length === 1 ? "factura" : "facturas"}</p>
               </div>
-              <div className="border-l border-slate-100 dark:border-white/8 pl-6">
+              <div className="border-t pt-4 sm:border-t-0 sm:pt-0 sm:border-l border-slate-100 dark:border-white/8 sm:pl-6">
                 <p className="text-[0.65rem] font-bold uppercase tracking-wider text-red-400 mb-2">Canceladas</p>
                 <p className="text-2xl font-bold text-red-500 dark:text-red-400 leading-none tabular-nums">{currency(totalCanceladas)}</p>
                 <p className="text-xs text-slate-400 dark:text-gray-500 mt-1.5">
@@ -2585,7 +3130,7 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
                   )}
                 </p>
               </div>
-              <div className="border-l border-slate-100 dark:border-white/8 pl-6">
+              <div className="border-t pt-4 sm:border-t-0 sm:pt-0 sm:border-l border-slate-100 dark:border-white/8 sm:pl-6">
                 <p className="text-[0.65rem] font-bold uppercase tracking-wider text-emerald-500 mb-2">Neto vigente</p>
                 <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 leading-none tabular-nums">{currency(totalFacturadoNeto)}</p>
                 <p className="text-xs text-slate-400 dark:text-gray-500 mt-1.5">
@@ -2830,6 +3375,15 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
           )}
         </div>
 
+        {hayFiltros && (
+          <button
+            onClick={limpiarFiltros}
+            className="flex items-center gap-1 rounded-lg border border-[#3A3A3A] px-2.5 py-1.5 text-xs text-gray-400 hover:text-white hover:border-[#CC2229]/50 transition-colors cursor-pointer"
+          >
+            <X size={11} /> Limpiar filtros
+          </button>
+        )}
+
         {/* View mode toggle */}
         <div className="flex gap-1 bg-[#1A1A1A] border border-[#3A3A3A] rounded-lg p-1">
           <button
@@ -2850,15 +3404,53 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
       </div>
 
       {/* Bulk action bar */}
-      {selected.size > 0 && (
-        <div className="flex items-center gap-3 bg-[#1A1A1A] border border-[#CC2229]/40 rounded-xl px-4 py-2.5">
-          <span className="text-sm text-gray-300 font-medium">{selected.size} seleccionado{selected.size !== 1 ? "s" : ""}</span>
+      {seleccion.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 bg-[#1A1A1A] border border-[#CC2229]/40 rounded-xl px-4 py-2.5">
+          <span className="text-sm text-gray-300 font-medium mr-1">{seleccion.size} seleccionado{seleccion.size !== 1 ? "s" : ""}</span>
+          <button
+            onClick={() => setBulkPagoOpen(true)}
+            disabled={bulkBusy || bulkElegibles.length === 0}
+            title={bulkElegibles.length === 0 ? "Ninguna de las seleccionadas tiene saldo por liquidar" : undefined}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <CheckCircle2 size={13} /> Marcar como {isCxc ? "cobradas" : "pagadas"}{bulkElegibles.length > 0 ? ` (${bulkElegibles.length})` : ""}
+          </button>
+          <button
+            onClick={handleBulkRevertir}
+            disabled={bulkBusy || bulkRevertibles.length === 0}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-300 border border-amber-500/40 hover:bg-amber-500/10 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <RotateCcw size={12} /> Revertir último {isCxc ? "cobro" : "pago"}{bulkRevertibles.length > 0 ? ` (${bulkRevertibles.length})` : ""}
+          </button>
+          {!isCxc && (
+            <AppSelect
+              dark
+              compact
+              aria-label="Asignar categoría a seleccionadas"
+              value={bulkCategoria}
+              disabled={bulkBusy}
+              onChange={(e) => { setBulkCategoria(e.target.value); void handleBulkCategoria(e.target.value); }}
+              wrapperClassName=""
+            >
+              <option value="">Asignar categoría…</option>
+              {categoriasActivas.map((c) => <option key={c} value={c}>{c}</option>)}
+            </AppSelect>
+          )}
+          <button
+            onClick={() => exportXLSX(seleccionadasVisibles, "-seleccion")}
+            disabled={bulkBusy}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-gray-300 border border-[#3A3A3A] hover:border-emerald-500/50 hover:text-emerald-300 rounded-lg transition-colors cursor-pointer"
+          >
+            <FileSpreadsheet size={13} /> Exportar selección
+          </button>
           <button
             onClick={handleBulkDelete}
+            disabled={bulkBusy}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors cursor-pointer"
           >
             <Trash2 size={13} /> Eliminar seleccionados
           </button>
+          {bulkBusy && <span className="h-4 w-4 rounded-full border-2 border-white/20 border-t-white animate-spin" aria-label="Procesando" />}
           <button
             onClick={() => setSelected(new Set())}
             className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-300 transition-colors cursor-pointer ml-auto"
@@ -2866,6 +3458,16 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
             <X size={12} /> Cancelar
           </button>
         </div>
+      )}
+
+      {bulkPagoOpen && (
+        <BulkPagoModal
+          kind={kind}
+          elegibles={bulkElegibles}
+          excluidas={bulkExcluidas}
+          onClose={() => { if (!bulkBusy) setBulkPagoOpen(false); }}
+          onConfirm={handleBulkPago}
+        />
       )}
 
       {/* Table */}
@@ -2893,6 +3495,14 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
           ncYaAplicadaMap={ncYaAplicadaMap}
           onAplicarNC={handleAplicarNC}
           categorias={categoriasActivas}
+          selected={seleccion}
+          onToggle={toggleSelect}
+          onToggleAll={toggleSelectAll}
+          sort={sort}
+          onSort={handleSort}
+          colFilters={colFilters}
+          onColFilter={handleColFilter}
+          getColOptions={getColOptions}
         />
       ) : (
         <div className="bg-[#242424] border border-[#3A3A3A] rounded-xl overflow-hidden">
@@ -2928,7 +3538,7 @@ export default function SatAccountsPage({ kind }: { kind: SatDownloadKind }) {
                     key={c.id ?? i}
                     cuenta={c}
                     kind={kind}
-                    selected={selected.has(c.id!)}
+                    selected={seleccion.has(c.id!)}
                     onSelect={toggleSelect}
                     onAbono={(c) => setAbonoTargetId(c.id ?? null)}
                     onEdit={(c) => { setEditing(c); setShowForm(true); }}

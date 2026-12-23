@@ -12,7 +12,8 @@ import ModuleLoading from "@/components/ModuleLoading";
 import AppSelect from "@/components/AppSelect";
 import { getCollectionDocs, getDocument, upsertDocument, deleteDocument, COLLECTIONS } from "@/lib/db";
 import DuplicateWarningModal from "@/components/DuplicateWarningModal";
-import { filterByPlanta, getActivePlanta, withPlantaTag } from "@/lib/auth";
+import { filterByPlanta, getActivePlanta, getStoredSession, withPlantaTag } from "@/lib/auth";
+import { deleteField } from "firebase/firestore";
 import { todayCST, currentMonthCST } from "@/lib/dateUtils";
 import type { Cliente } from "@/lib/crmClientes";
 import type { Operador } from "@/lib/operadores";
@@ -56,6 +57,10 @@ export interface RemisionDespacho {
   fechaPago?: string;
   metodoPago?: string;
   fotoRemision?: string;
+  // Factura (Facturación → varias remisiones en un CFDI)
+  facturaUuid?: string;
+  facturaFolio?: string;
+  facturadaEn?: string;
 }
 
 interface EmpresaInfo {
@@ -627,6 +632,20 @@ function RemisionDrawer({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function RemisionesPage() {
+  const esAdmin = useMemo(() => { const ses = getStoredSession(); return ses?.role === "admin" || !!ses?.canAuthorize; }, []);
+
+  async function quitarMarcaFactura(r: RemisionDespacho) {
+    if (!r.id) return;
+    if (!confirm(`¿Quitar la marca de la factura ${r.facturaFolio ?? ""} a la remisión ${r.noRemision}? Hazlo solo si esa factura se canceló; la remisión volverá a estar disponible para facturar.`)) return;
+    try {
+      await upsertDocument(COLLECTIONS.remisiones, r.id, { facturaUuid: deleteField(), facturaFolio: deleteField(), facturamaId: deleteField(), facturadaEn: deleteField() });
+      setRemisiones((prev) => prev.map((x) => x.id === r.id ? { ...x, facturaUuid: undefined, facturaFolio: undefined, facturadaEn: undefined } : x));
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: `Remisión ${r.noRemision} disponible para facturar.` } }));
+    } catch {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "No se pudo quitar la marca. Intenta de nuevo." } }));
+    }
+  }
+
   const syncKey = usePlantaSync();
   const [remisiones, setRemisiones] = useState<RemisionDespacho[]>([]);
   const [clientes, setClientes] = useState<Pick<Cliente, "id" | "razonSocial" | "nombreComercial">[]>([]);
@@ -694,7 +713,7 @@ export default function RemisionesPage() {
     type ProgMin = { precioM3?: number | null; precioM3Bomba?: number | null; aplicarFactorBomba?: boolean; factorBomba?: number | null; color?: string | null; ltoAcelr?: number | null; kiloFibra?: number | null; m3Imper?: number | null; permisosOC?: number | null };
     const calcPrecioXm3 = (p: ProgMin) => {
       const f = p.aplicarFactorBomba ? (p.factorBomba ?? 1) : 1;
-      return (p.precioM3 ?? 0) * f + (p.precioM3Bomba ?? 0) * f + (parseFloat(String(p.color ?? "")) || 0) + (p.ltoAcelr ?? 0) + (p.kiloFibra ?? 0) + (p.m3Imper ?? 0) + (p.permisosOC ?? 0);
+      return (p.precioM3 ?? 0) * f + (p.precioM3Bomba ?? 0) * f + (parseFloat(String(p.color ?? "")) || 0) + (p.ltoAcelr ?? 0) + (p.kiloFibra ?? 0) + (p.m3Imper ?? 0);
     };
 
     const uniqueProgIds = [...new Set(sinMonto.map((r) => r.programacionId!))];
@@ -1023,7 +1042,25 @@ export default function RemisionesPage() {
                 paginatedRemisiones.map((r) => (
                   <tr key={r.id ?? r.noRemision} className="hover:bg-white/5 transition-colors">
                     <td className="px-3 py-3 text-gray-500 text-xs font-mono whitespace-nowrap">{r.fecha}</td>
-                    <td className="px-3 py-3 text-[#CC2229] font-mono text-xs font-bold">{r.noRemision}</td>
+                    <td className="px-3 py-3 text-[#CC2229] font-mono text-xs font-bold">
+                      {r.noRemision}
+                      {r.facturaUuid && (
+                        <span className="mt-1 flex items-center gap-1 font-sans font-semibold text-[10px] text-emerald-400" title={`UUID ${r.facturaUuid}`}>
+                          Facturada {r.facturaFolio}
+                          {esAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => void quitarMarcaFactura(r)}
+                              aria-label={`Quitar marca de factura de la remisión ${r.noRemision}`}
+                              title="Quitar marca (solo si la factura se canceló)"
+                              className="text-gray-500 hover:text-red-400 cursor-pointer"
+                            >
+                              <X size={10} />
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-gray-300 text-xs font-medium max-w-[130px] truncate">{r.cliente || <span className="text-gray-600">—</span>}</td>
                     <td className="px-3 py-3 text-gray-500 text-xs max-w-[100px] truncate">{r.obra || <span className="text-gray-600">—</span>}</td>
                     <td className="px-3 py-3 text-white font-bold tabular-nums text-xs whitespace-nowrap">{r.m3} m³</td>

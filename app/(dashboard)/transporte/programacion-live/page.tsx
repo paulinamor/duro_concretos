@@ -11,6 +11,7 @@ import {
   Loader2, MapPin, RefreshCw, Satellite, Truck,
 } from "lucide-react";
 import { getCollectionDocs, COLLECTIONS, where } from "@/lib/db";
+import { esUnidadDesactivada } from "@/lib/samsaraUnidades";
 import { todayCST } from "@/lib/dateUtils";
 import { filterByPlanta } from "@/lib/auth";
 import KPICard from "@/components/KPICard";
@@ -259,7 +260,7 @@ export default function ProgramacionLivePage() {
       });
 
       const parsed: SamsaraVehicle[] = (lData.data ?? [])
-        .filter((v: { location?: { latitude?: number; longitude?: number } }) => v.location?.latitude)
+        .filter((v: { name?: string; location?: { latitude?: number; longitude?: number } }) => v.location?.latitude && !esUnidadDesactivada(v.name))
         .map((v: {
           id: string;
           name: string;

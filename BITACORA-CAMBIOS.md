@@ -5,6 +5,119 @@
 
 ---
 
+## v2.2.19 — 2026-12-23
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | 🐛 | `lib/samsaraUnidades.ts` (nuevo), `transporte/flota-en-vivo/page.tsx`, `transporte/programacion-live/page.tsx` | Unidades que Samsara renombra como "Deactivated, Previously paired with gateway…" (equipo GPS retirado) ya no aparecen en el mapa, la lista ni los contadores (inflaban "Detenidos") | 0.5 |
+| 2 | ✨ | `lib/agruparMarcadores.ts` (nuevo), `components/FlotaMap.tsx` | Agrupamiento de unidades cercanas en un círculo con el número (borde verde si alguna va en ruta); clic acerca el mapa, o lista los nombres si están en el mismo punto; la unidad seleccionada nunca se agrupa; a zoom 16 o más se ven todas separadas. Sin librerías nuevas | 1.5 |
+| 3 | 🔧 | `test-mapa.ts`, `e2e-mapa.mjs` (locales) | 10 pruebas de lógica + E2E de 11 verificaciones con Google Maps y Samsara simulado | 0.75 |
+
+**Nota:** el letrero "For development purposes only" del mapa en producción es de configuración de Google Cloud (facturación / API / restricciones de la clave `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`), no de código.
+
+---
+
+## v2.2.18 — 2026-12-23
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | 🐛 | `components/ErrorCaptureProvider.tsx` | **Red de seguridad de errores:** 39 guardados del sistema usan `try/finally` sin `catch`; si fallaban, el usuario no se enteraba. Ahora un fallo tras una acción del usuario muestra "La acción no se completó" con la causa en palabras simples (permisos, sin conexión, dato inválido). Las cargas de fondo y las peticiones canceladas no alarman | 1.0 |
+| 2 | 🐛 | `crm/clientes/page.tsx` | "Cartera anual" mostraba **$NaNM** si algún cliente no tenía compras del año; la lista se actualizaba antes de confirmar el guardado (si fallaba, se veían cambios no guardados) | 0.5 |
+| 3 | 🐛 | `components/finanzas/SatAccountsPage.tsx` | Totales de CxC/CxP protegidos contra registros sin monto (evita NaN); resumen de facturación apilado en celular (las cifras se cortaban) | 0.5 |
+| 4 | 🐛 | `perfil/page.tsx`, `lib/usePlantaSync.ts`, `components/PlantaFilter.tsx`, `ventas/recibos-concreto/page.tsx`, `lib/auth.ts` | Desajuste de hidratación (servidor vs navegador) al leer sesión/planta en el primer render. Nuevo hook `useActivePlanta()` | 0.75 |
+| 5 | 🐛 | `ventas/obras/page.tsx` | Lista agrupada por cliente sin `key` (React podía mezclar filas al filtrar) | 0.1 |
+| 6 | 🔧 | `components/PlantaRequired.tsx` | En celular el aviso "Selecciona Allende o Pesquería" se aplastaba y empujaba botones fuera de pantalla; ahora es un ícono que explica al tocarlo (escritorio sin cambio) | 0.5 |
+| 7 | 🔧 | `components/KPICard.tsx`, `reportes/page.tsx` | Cifras de tarjetas cortadas en celular ("$65,…", "$69,400.("): ícono arriba y tamaño adaptable | 0.5 |
+| 8 | 🔧 | `transporte/flota-en-vivo/page.tsx`, `transporte/operadores/page.tsx`, `facturacion/page.tsx` | Flota en vivo: lista y mapa se apilan en celular (el mapa quedaba de ~60 px); botones "Nuevo empleado" y "Emitir CFDI" ya no se salen de la pantalla | 0.5 |
+| 9 | 🔧 | `e2e-recorrido.mjs`, `e2e-captura.mjs`, `e2e-red-errores.mjs` (locales) | Recorrido automático de las 47 pantallas en celular y escritorio (errores JS, desbordes, controles inalcanzables) y prueba de la red de errores | 1.5 |
+
+---
+
+## v2.2.17 — 2026-12-23
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | ✨ | `lib/cuentaCliente.ts` (nuevo) | **Cálculo de la cuenta del cliente con las reglas de Cobros**: resumen (compras, pagos, saldo), movimientos, periodo con saldo corrido y antigüedad de saldos (PEPS). Idéntico a Cobros en 5,000 casos aleatorios | 2.0 |
+| 2 | ✨ | `finanzas/estado-cuenta-clientes/page.tsx` | **Estado de cuenta jala lo mismo que Cobros:** pedidos, pagos y recibos de todas las plantas (antes usaba CxC + montoPagado filtrado por planta y no coincidía) | 1.0 |
+| 3 | ✨ | `finanzas/estado-cuenta-clientes/page.tsx` | Rediseño: lista de clientes con saldo y buscador; ficha del cliente (RFC, contacto, crédito); resumen igual a Cobros; antigüedad de saldos (corriente, 1-30, 31-60, 61-90, +90 con días de crédito); periodos (este mes, mes anterior, 3 meses, año, todo, personalizado); tabla con saldo inicial, saldo corrido, planta, filtros y búsqueda; aviso de movimientos posteriores al corte | 3.0 |
+| 4 | ✨ | `lib/estadoCuentaPdf.ts` (nuevo) | PDF vectorial profesional (antes era una imagen de la pantalla cortada en páginas): encabezado de empresa, cliente, resumen, antigüedad, tabla paginada con encabezado repetido, "Página X de Y", instrucciones de pago. Exportación a Excel | 2.0 |
+| 5 | 🔧 | `finanzas/cobros/page.tsx` | **Cobros sin cambios** (es la referencia). Estado de cuenta replica sus reglas exactas, incluidos recibos cancelados y "Cobrado" = anticipos en clientes de solo recibos | 0.25 |
+| 6 | 🔧 | `test-cuenta-cliente.ts`, `e2e-estado-cuenta.mjs` (locales) | 29 pruebas de lógica + E2E de 28 verificaciones que comparan Estado de cuenta contra Cobros | 1.5 |
+
+---
+
+## v2.2.16 — 2026-12-23
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | ✨ | `lib/crmClientes.ts`, `crm/clientes/page.tsx` | **Varias razones sociales por cliente:** sección "Otras razones sociales" (razón, RFC, régimen, CP, uso CFDI, correo). Valida nombre y RFC obligatorios, longitud de RFC, RFC repetido en el mismo cliente o en otro cliente. Se muestran en el detalle y se conservan al fusionar duplicados | 2.0 |
+| 2 | ✨ | `facturacion/page.tsx` | Al facturar, si el cliente tiene varias razones sociales aparece "Facturar a" para elegir; la búsqueda por RFC también encuentra razones adicionales | 1.0 |
+| 3 | ✨ | `lib/concreteReceipts.ts`, `ventas/recibos-concreto/page.tsx` | **Recibo jala el recibo anterior del cliente:** productos (resistencia, suministro, precio), bomba, precio de m³ vacíos, aditivos y extras; deja en blanco m³ y cantidades; no copia anticipo, nota ni firma. Aviso con "Deshacer". Si ya hay datos capturados no los pisa y ofrece "Cargar sus precios y extras". Al elegir resistencia llena el último precio usado para ese cliente | 2.0 |
+| 4 | ✨ | `lib/facturacionRemisiones.ts`, `facturacion/page.tsx` | **Varias remisiones en una factura:** selector de remisiones sin facturar (mismo cliente), un concepto por remisión + extras como conceptos; precio unitario exacto para que el importe cuadre con el monto | 2.5 |
+| 5 | ✨ | `facturacion/page.tsx`, `ventas/remisiones/page.tsx` | Al timbrar, cada remisión queda marcada con la factura (`facturaUuid`, `facturaFolio`) y el CFDI guarda `remisionIds`; ya no aparecen para volver a facturar. Remisiones muestra "Facturada A-77"; admin puede quitar la marca si la factura se canceló | 1.0 |
+| 6 | 🔧 | `test-tres-funciones.ts`, `e2e-tres.mjs` (locales) | 38 pruebas de lógica + E2E de 47 verificaciones (Facturama simulado) | 2.0 |
+
+---
+
+## v2.2.15 — 2026-12-23
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | ✨ | `components/finanzas/SatAccountsPage.tsx` | **CxC/CxP tipo Excel — selección:** casillas por fila, seleccionar todo lo visible, Shift+clic para rangos y barra con suma de total y saldo de lo seleccionado | 1.0 |
+| 2 | ✨ | `components/finanzas/SatAccountsPage.tsx` | **Filtro por columna** (▽ en encabezado) con buscador, conteo por valor y "Quitar filtro"; se combina con los filtros de arriba; KPIs y exportación lo respetan. Columnas: Estado SAT, Tipo, Mes, Serie, RFC, Nombre, Forma de pago, COSEC. TC, Categoría | 1.5 |
+| 3 | ✨ | `components/finanzas/SatAccountsPage.tsx` | **Ordenar por columna** (clic en encabezado: asc → desc → sin orden); al ordenar por otra columna la tabla se muestra sin agrupar por mes | 0.5 |
+| 4 | ✨ | `components/finanzas/SatAccountsPage.tsx` | **Marcar varias como cobradas/pagadas:** registra un abono por el saldo de cada factura con fecha, método, banco y referencia; excluye canceladas, notas de crédito, complementos y liquidadas (y lo informa). Usa la misma función que el cobro individual (sincroniza la programación ligada) | 1.5 |
+| 5 | ✨ | `components/finanzas/SatAccountsPage.tsx` | Acciones masivas: revertir último cobro/pago, asignar categoría (CxP), exportar selección. Las acciones solo aplican a filas visibles | 1.0 |
+| 6 | 🔧 | `components/finanzas/SatAccountsPage.tsx` | Encabezado fijo al hacer scroll, botón "Limpiar filtros" | 0.25 |
+| 7 | 🐛 | `components/finanzas/SatAccountsPage.tsx` | Al revertir o editar un cobro/pago, el `status` guardado se calculaba con los abonos anteriores (quedaba "Pagado" con $0 cobrado). Ahora usa los abonos nuevos | 0.25 |
+| 8 | 🔧 | `e2e-cuentas.mjs` (local) | E2E Playwright de CxC/CxP: 44 verificaciones | 1.5 |
+
+---
+
+## v2.2.14 — 2026-12-23
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | ✨ | `lib/programacionTotales.ts` (nuevo) | Fórmula única del total para Ventas y Transporte (antes cada módulo tenía la suya y daban montos distintos) | 0.75 |
+| 2 | 🐛 | `transporte/programacion`, `ventas/remisiones` | **Permisos OC es cargo fijo:** Transporte y Remisiones lo multiplicaban por m³ (30 m³ × $500 = $15,000 en vez de $500) | 0.5 |
+| 3 | ✨ | `ventas/programacion`, `transporte/programacion` | **M³ con bomba** (opcional): el precio de bomba aplica solo a esos m³ cuando el final del colado se tira directo. Vacío = todos | 0.75 |
+| 4 | ✨ | `ventas/programacion`, `transporte/programacion` | **M³ con acelerante** (opcional): el $ Lto Acelr aplica solo a esos m³ (ej. "los primeros 7 de 14"). Vacío = todos | 0.5 |
+| 5 | ✨ | `ventas/programacion`, `transporte/programacion` | **M³ solicitados y entregados por separado:** nuevo campo `m3Solicitados` (lo que pidió el cliente, nunca se sobrescribe); `m3Totales` = m³ reales (suma de choferes o solicitados si aún no hay entregas). Transporte muestra ambos; Ventas muestra "14 m³ · entregados 7"; exportaciones con ambas columnas | 1.25 |
+| 6 | 🐛 | `transporte/programacion/page.tsx` | SGP recibía ajuste de cantidad al asignar el primer camión (p. ej. 30 → 7 m³). Ahora SGP siempre usa los m³ solicitados | 0.25 |
+| 7 | 🔧 | `transporte/programacion/page.tsx` | El recálculo automático al abrir Transporte ya no reescribe totales existentes; solo llena los que faltan | 0.25 |
+| 8 | 🔧 | `ventas/programacion`, `transporte/programacion` | Validación: m³ con bomba / con acelerante no pueden exceder los m³ solicitados | 0.25 |
+| 9 | 🔧 | `test-totales.ts`, `e2e-programacion.mjs` | 26 pruebas de la fórmula + E2E ampliado a 63 verificaciones (pedido mixto 14 m³, entrega parcial, SGP) | 1.25 |
+
+---
+
+## v2.2.13 — 2026-12-23
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | 🐛 | `app/(dashboard)/transporte/programacion/page.tsx` | **M³ vacíos, $ M³ vacío y tiempo extra no pasaban de Ventas a Transporte:** cada módulo usaba otro nombre de campo (`precioM3Vacios`/`precioM3Vacio`, `tiempoExtraCosto`/`tiempoExtraDescarga`). Transporte normaliza al cargar (tabla, Excel, exportación, drawer y totales) y guarda ambos nombres | 1.0 |
+| 2 | ✨ | `app/(dashboard)/ventas/programacion/page.tsx` | Selector **Operador de bomba** (solo con Bomba; lista operadores activos con puesto OPERADOR). Se limpia al cambiar a Directo/Maquila. Mismo campo `operadorBomba` que Transporte | 0.75 |
+| 3 | ✨ | `app/(dashboard)/ventas/programacion/page.tsx` | Campo **$ Lto Acelr (por m³)** en Extras, vinculado a `ltoAcelr` de Transporte y sumado al total por m³ (antes se guardaba `null` fijo) | 0.5 |
+| 4 | 🔧 | `app/(dashboard)/ventas/programacion/page.tsx` | Ventas guarda vacíos y tiempo extra con ambos nombres de campo; historial registra cambios de vacíos, tiempo extra, acelerante y operador | 0.25 |
+| 5 | 🐛 | `app/(dashboard)/transporte/programacion/page.tsx` | `handleEntregarDirecto` (botón "Marcar entregado") tenía `try/finally` sin `catch`: si fallaba no avisaba. Agregado toast de error | 0.1 |
+| 6 | 🔧 | `lib/firebase.ts` | Puertos del emulador configurables por variable de entorno (sin efecto en producción) | 0.1 |
+| 7 | 🔧 | `e2e-programacion.mjs` | Prueba E2E Playwright (50 verificaciones) Ventas ↔ Transporte contra emulador aislado, con SGP simulado y bloqueo de servidores reales | 1.5 |
+
+---
+
+## v2.2.12 — 2026-12-23
+
+| # | Tipo | Archivo | Descripción | Hrs |
+|---|------|---------|-------------|-----|
+| 1 | 🐛 | `app/(dashboard)/transporte/programacion/page.tsx` | **M3 se borraban al editar:** el drawer recalculaba `m3Totales` como suma de m3 de choferes; sin choferes (o sin m3 capturados) guardaba `null` y también borraba el `total`. Ahora conserva los m3 solicitados en Ventas si los choferes no tienen m3. Etiqueta muestra "(solicitado)" o "(suma choferes)" | 1.0 |
+| 2 | 🐛 | `app/(dashboard)/transporte/programacion/page.tsx` | **Abonos borrados al editar:** `montoPagado` (escrito por Cobros) se ponía en `null` si "Pagado" no era "Parcial". Ahora se conserva | 0.5 |
+| 3 | 🐛 | `app/(dashboard)/transporte/programacion/page.tsx` | Respuesta de SGP reescribía el pedido completo con copia vieja (revertía ediciones hechas mientras tanto). Ahora solo escribe campos SGP | 0.5 |
+| 4 | 🐛 | `app/(dashboard)/transporte/programacion/page.tsx` | Marcar Entregado (2 lugares), enviar a CxC y migración de totales escribían el pedido completo; ahora son escrituras parciales. La migración ya no puede cambiar la planta del pedido | 0.5 |
+| 5 | 🐛 | `app/(dashboard)/ventas/programacion/page.tsx` | Cierre como Entregado y asignación de folio retroactivo: escrituras parciales en lugar de pedido completo | 0.25 |
+| 6 | 🐛 | `lib/firebase.ts` | `ignoreUndefinedProperties: true` — cualquier guardado con un campo `undefined` fallaba completo (ej. Entregado sin notas) | 0.25 |
+| 7 | 🔧 | `test-programacion-m3.mjs` | Suite de regresión en emulador (16 pruebas) que reproduce cada bug y valida el fix | 0.75 |
+
+---
+
 ## v2.2.11 — 2026-12-18
 
 | # | Tipo | Archivo | Descripción | Hrs |

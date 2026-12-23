@@ -159,6 +159,11 @@ export const accessProfiles: Record<UserRole, Array<{ module: string; access: "C
   ],
 };
 
+/** Texto crudo de la sesión: estable entre lecturas, apto para useSyncExternalStore. */
+export function getStoredSessionRaw(): string | null {
+  return typeof window === "undefined" ? null : localStorage.getItem(SESSION_KEY);
+}
+
 export function getStoredSession() {
   if (typeof window === "undefined") return null;
 

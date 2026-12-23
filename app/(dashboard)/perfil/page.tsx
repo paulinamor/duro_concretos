@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { Mail, ShieldCheck, UserCircle } from "lucide-react";
-import { getStoredSession } from "@/lib/auth";
+import { getStoredSession, getStoredSessionRaw } from "@/lib/auth";
+
+function suscribirSesion(cb: () => void) {
+  window.addEventListener("duro:session-updated", cb);
+  window.addEventListener("storage", cb);
+  return () => { window.removeEventListener("duro:session-updated", cb); window.removeEventListener("storage", cb); };
+}
 
 export default function PerfilPage() {
-  const [session, setSession] = useState(() => getStoredSession());
-
-  useEffect(() => {
-    function onUpdate() { setSession(getStoredSession()); }
-    window.addEventListener("duro:session-updated", onUpdate);
-    return () => window.removeEventListener("duro:session-updated", onUpdate);
-  }, []);
+  // En el servidor no hay sesión: el primer render del cliente coincide y luego lee localStorage.
+  const raw = useSyncExternalStore(suscribirSesion, getStoredSessionRaw, () => null);
+  const session = useMemo(() => (raw ? getStoredSession() : null), [raw]);
 
   const nombre = session?.name ?? "—";
   const email  = session?.email ?? "—";

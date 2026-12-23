@@ -180,11 +180,11 @@ function KPICard({ icon: Icon, label, value, sub, color, pct, warn }: {
   icon: React.ElementType; label: string; value: string; sub: string; color: string; pct?: number | null; warn?: boolean;
 }) {
   return (
-    <div className={`bg-[#242424] border rounded-xl p-5 ${warn ? "border-amber-500/40" : "border-[#3A3A3A]"}`}>
+    <div className={`bg-[#242424] border rounded-xl p-4 sm:p-5 ${warn ? "border-amber-500/40" : "border-[#3A3A3A]"}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-gray-500 mb-1">{label}</p>
-          <p className="text-2xl font-bold text-white leading-tight truncate">{value}</p>
+          <p className="text-lg sm:text-2xl font-bold text-white leading-tight tabular-nums break-words">{value}</p>
           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
             <span className="text-xs text-gray-500">{sub}</span>
             {pct !== undefined && pct !== null && (

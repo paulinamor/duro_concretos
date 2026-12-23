@@ -43,10 +43,11 @@ const useEmulator = typeof process !== "undefined" && process.env.NEXT_PUBLIC_US
 function buildDb(a: FirebaseApp): Firestore {
   if (useEmulator) {
     // Emulator: sin caché persistente para evitar conflictos
-    try { return initializeFirestore(a, {}); } catch { return getFirestore(a); }
+    try { return initializeFirestore(a, { ignoreUndefinedProperties: true }); } catch { return getFirestore(a); }
   }
   try {
     return initializeFirestore(a, {
+      ignoreUndefinedProperties: true,
       localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     });
   } catch {
@@ -57,8 +58,10 @@ export const db: Firestore | null = app ? buildDb(app) : null;
 export const storage: FirebaseStorage | null = app ? getStorage(app) : null;
 
 // Conectar al emulador local solo cuando NEXT_PUBLIC_USE_EMULATOR=true
-if (useEmulator && db) { try { connectFirestoreEmulator(db, "127.0.0.1", 8080); } catch { /* ya conectado */ } }
-if (useEmulator && auth) { try { connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); } catch { /* ya conectado */ } }
+const firestoreEmuPort = Number(process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_PORT ?? 8080);
+const authEmuPort = Number(process.env.NEXT_PUBLIC_AUTH_EMULATOR_PORT ?? 9099);
+if (useEmulator && db) { try { connectFirestoreEmulator(db, "127.0.0.1", firestoreEmuPort); } catch { /* ya conectado */ } }
+if (useEmulator && auth) { try { connectAuthEmulator(auth, `http://127.0.0.1:${authEmuPort}`, { disableWarnings: true }); } catch { /* ya conectado */ } }
 
 // Secondary app instance — used to create users without signing out the current admin
 export const authSecondary: Auth | null = secondaryApp ? getAuth(secondaryApp) : null;

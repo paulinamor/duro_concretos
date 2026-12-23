@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
-import { getActivePlanta, setActivePlanta } from "@/lib/auth";
+import { setActivePlanta } from "@/lib/auth";
+import { useActivePlanta } from "@/lib/usePlantaSync";
 import type { Planta } from "@/lib/auth";
 
 const OPCIONES: Planta[] = ["Todas", "Allende", "Pesquería"];
@@ -28,23 +28,11 @@ interface Props {
 
 export default function PlantaFilter({ value, onChange, global: isGlobal, showTodas = true }: Props) {
   const isControlled = value !== undefined && onChange !== undefined;
-  const [local, setLocal] = useState<Planta>(() => getActivePlanta());
-
-  useEffect(() => {
-    if (isControlled) return;
-    const sync = () => setLocal(getActivePlanta());
-    window.addEventListener("duro:session-updated", sync);
-    return () => window.removeEventListener("duro:session-updated", sync);
-  }, [isControlled]);
-
-  const active = isControlled ? value : local;
+  const plantaGlobal = useActivePlanta();
+  const active = isControlled ? value : plantaGlobal;
 
   function handleClick(p: Planta) {
-    if (isControlled) {
-      onChange!(p);
-    } else {
-      setLocal(p);
-    }
+    if (isControlled) onChange!(p);
     if (!isControlled || isGlobal) {
       setActivePlanta(p);
     }

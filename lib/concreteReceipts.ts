@@ -228,6 +228,72 @@ export function calculateConcreteReceiptTotal(r: ConcreteReceipt): { total: numb
   return { total, resta };
 }
 
+// ── Precarga desde el último recibo del cliente ───────────────────────────────
+
+const normClienteRecibo = (s: string) => s.split("//")[0].trim().toUpperCase().replace(/\s+/g, " ");
+
+/** Último recibo vigente del cliente; prefiere la misma planta y cae a cualquier planta. */
+export function findLastReceiptForCliente(
+  receipts: ConcreteReceipt[],
+  cliente: string,
+  planta?: string,
+  excludeId?: string,
+): ConcreteReceipt | null {
+  const key = normClienteRecibo(cliente);
+  if (!key) return null;
+  const candidatos = receipts
+    .filter((r) => r.receiptNumber != null && !r.cancelado && r.id !== excludeId && normClienteRecibo(r.cliente ?? "") === key)
+    .sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? "") || (b.receiptNumber ?? 0) - (a.receiptNumber ?? 0));
+  if (candidatos.length === 0) return null;
+  return candidatos.find((r) => (r.planta ?? "Allende") === (planta ?? "Allende")) ?? candidatos[0];
+}
+
+/** Copia precios, productos y extras del recibo anterior; deja en blanco lo que cambia por entrega (m³ y cantidades). */
+export function prefillFromReceipt(current: ConcreteReceipt, last: ConcreteReceipt): ConcreteReceipt {
+  const prev = migrateReceipt({ ...last });
+  const stamp = Date.now();
+  const productos: ConcreteProducto[] = prev.productos
+    .filter((p) => p.resistencia || p.precioPorM3 > 0)
+    .map((p, i) => ({ id: `p${stamp}${i}`, resistencia: p.resistencia, supplyType: p.supplyType, precioPorM3: p.precioPorM3, m3: 0 }));
+  const merged: ConcreteReceipt = {
+    ...current,
+    productos: productos.length > 0 ? productos : current.productos,
+    bombaAplicarMinimo: prev.bombaAplicarMinimo,
+    bombaMinimoM3: prev.bombaMinimoM3,
+    bombaPrecioM3: prev.bombaPrecioM3,
+    metrosVaciosPrecio: prev.metrosVaciosPrecio ?? 0,
+    metrosVaciosCantidad: 0,
+    aditivos: prev.aditivos.map((a) => ({ ...a })),
+    extrasLibres: prev.extrasLibres
+      .filter((e) => e.concepto.trim() || e.precio.trim())
+      .map((e, i) => ({ id: `e${stamp}${i}`, concepto: e.concepto, precio: e.precio, cantidad: "" })),
+  };
+  return { ...merged, ...calculateConcreteReceiptTotal(merged) };
+}
+
+/** Precio y tipo de suministro que se usaron la última vez para esa resistencia con ese cliente. */
+export function lastProductoForResistencia(
+  receipts: ConcreteReceipt[],
+  cliente: string,
+  resistencia: string,
+  planta?: string,
+  excludeId?: string,
+): Pick<ConcreteProducto, "precioPorM3" | "supplyType"> | null {
+  const key = normClienteRecibo(cliente);
+  if (!key || !resistencia) return null;
+  const ordenados = receipts
+    .filter((r) => r.receiptNumber != null && !r.cancelado && r.id !== excludeId && normClienteRecibo(r.cliente ?? "") === key)
+    .sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? "") || (b.receiptNumber ?? 0) - (a.receiptNumber ?? 0));
+  const buscar = (lista: ConcreteReceipt[]) => {
+    for (const r of lista) {
+      const p = migrateReceipt({ ...r }).productos.find((x) => x.resistencia === resistencia && x.precioPorM3 > 0);
+      if (p) return { precioPorM3: p.precioPorM3, supplyType: p.supplyType };
+    }
+    return null;
+  };
+  return buscar(ordenados.filter((r) => (r.planta ?? "Allende") === (planta ?? "Allende"))) ?? buscar(ordenados);
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 export const concreteReceiptObras = [

@@ -1,6 +1,6 @@
 {
   "name": "duro-concretos-erp",
-  "version": "2.2.11",
+  "version": "2.2.19",
   "private": true,
   "scripts": {
     "dev": "next dev",

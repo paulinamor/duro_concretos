@@ -21,6 +21,7 @@ import type { Operador } from "@/lib/operadores";
 import type { Cliente } from "@/lib/crmClientes";
 import type { Unidad } from "@/lib/unidades";
 import { currency } from "@/lib/formatters";
+import { calcTotalesProgramacion, m3SolicitadosDe } from "@/lib/programacionTotales";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -63,6 +64,9 @@ interface Programacion {
   choferes: ChoferEntry[];
   tiempoExtraDescarga: string;
   m3Totales: number | null;
+  m3Solicitados?: number | null;
+  m3Bomba?: number | null;
+  m3Acelerante?: number | null;
   extras: string;
   tdBom: string;
   operadorBomba?: string;
@@ -70,6 +74,8 @@ interface Programacion {
   color: string;
   m3Vacios: number | null;
   precioM3Vacio: number | null;
+  precioM3Vacios?: number | null;
+  tiempoExtraCosto?: number | null;
   precioM3: number | null;
   precioM3Bomba: number | null;
   factorBomba: number | null;
@@ -143,6 +149,7 @@ interface FormState {
   cliente: string; telefono: string; direccion: string; paraUso: string;
   hora: string; hsr: string; choferes: ChoferFormEntry[];
   tiempoExtraDescarga: string;
+  m3Solicitados: string; m3Bomba: string; m3Acelerante: string;
   extras: string; tdBom: string; operadorBomba: string; resistencia: string; color: string;
   m3Vacios: string; precioM3Vacio: string; precioM3: string; precioM3Bomba: string;
   factorBomba: string; aplicarFactorBomba: boolean;
@@ -231,25 +238,31 @@ function nv(v: number | null | undefined): number {
   return v ?? 0;
 }
 
-function calcTotalesProg(p: Programacion): { totalXM3: number | null; total: number | null } {
-  const factorBomba = p.aplicarFactorBomba ? (p.factorBomba ?? 1) : 1;
-  const txm3 =
-    nv(p.precioM3) * factorBomba +
-    nv(p.precioM3Bomba) * factorBomba +
-    (n(String(p.color ?? "")) ?? 0) +
-    nv(p.ltoAcelr) +
-    nv(p.kiloFibra) +
-    nv(p.m3Imper) +
-    nv(p.permisosOC);
-  const flatExtras =
-    nv(p.precioM3Vacio) * nv(p.m3Vacios) +
-    nv(p.tuberiaExtra) +
-    (n(String(p.tiempoExtraDescarga ?? "")) ?? 0);
-  const m3Base = txm3 * nv(p.m3Totales);
-  const total = m3Base + flatExtras;
-  return { totalXM3: txm3 > 0 ? txm3 : null, total: total > 0 ? total : null };
+// Ventas guarda precioM3Vacios / tiempoExtraCosto; Transporte usa precioM3Vacio / tiempoExtraDescarga.
+function normalizarCamposVentas(p: Programacion): Programacion {
+  return {
+    ...p,
+    precioM3Vacio: p.precioM3Vacio ?? p.precioM3Vacios ?? null,
+    tiempoExtraDescarga: p.tiempoExtraDescarga || (p.tiempoExtraCosto != null ? String(p.tiempoExtraCosto) : ""),
+  };
 }
 
+function calcTotalesProg(p: Programacion): { totalXM3: number | null; total: number | null } {
+  return calcTotalesProgramacion({
+    m3: p.m3Totales,
+    precioM3: p.precioM3, precioM3Bomba: p.precioM3Bomba, m3Bomba: p.m3Bomba,
+    aplicarFactorBomba: p.aplicarFactorBomba, factorBomba: p.factorBomba, color: p.color,
+    ltoAcelr: p.ltoAcelr, m3Acelerante: p.m3Acelerante, kiloFibra: p.kiloFibra, m3Imper: p.m3Imper,
+    m3Vacios: p.m3Vacios, precioM3Vacio: p.precioM3Vacio ?? p.precioM3Vacios,
+    permisosOC: p.permisosOC, tuberiaExtra: p.tuberiaExtra,
+    tiempoExtra: n(String(p.tiempoExtraDescarga ?? "")) ?? p.tiempoExtraCosto ?? null,
+  });
+}
+
+
+function nuevoIdProgramacion(): string {
+  return `prog-${Date.now()}`;
+}
 
 function emptyChofer(): ChoferFormEntry {
   return {
@@ -272,6 +285,7 @@ function emptyForm(dia: string): FormState {
     cliente: "", telefono: "", direccion: "", paraUso: "",
     hora: "", hsr: "", choferes: [emptyChofer()],
     tiempoExtraDescarga: "",
+    m3Solicitados: "", m3Bomba: "", m3Acelerante: "",
     extras: "", tdBom: "", operadorBomba: "", resistencia: "", color: "", m3Vacios: "", precioM3Vacio: "",
     precioM3: "", precioM3Bomba: "", factorBomba: "1.16", aplicarFactorBomba: false,
     ltoAcelr: "", kiloFibra: "", m3Imper: "",
@@ -319,10 +333,13 @@ function formFromProg(p: Programacion): FormState {
     cliente: p.cliente ?? "", telefono: p.telefono ?? "", direccion: p.direccion ?? "", paraUso: p.paraUso ?? "",
     obraNombre: p.nombreObra ?? "",
     hora: p.hora ?? "", hsr: p.hsr ?? "", choferes,
-    tiempoExtraDescarga: p.tiempoExtraDescarga ?? "",
+    tiempoExtraDescarga: p.tiempoExtraDescarga || (p.tiempoExtraCosto != null ? String(p.tiempoExtraCosto) : ""),
+    m3Solicitados: m3SolicitadosDe(p) != null ? String(m3SolicitadosDe(p)) : "",
+    m3Bomba: p.m3Bomba != null ? String(p.m3Bomba) : "",
+    m3Acelerante: p.m3Acelerante != null ? String(p.m3Acelerante) : "",
     extras: p.extras ?? "", tdBom: p.tdBom ?? "", operadorBomba: p.operadorBomba ?? "", resistencia: p.resistencia ?? "", color: p.color ?? "",
     m3Vacios: p.m3Vacios != null ? String(p.m3Vacios) : "",
-    precioM3Vacio: p.precioM3Vacio != null ? String(p.precioM3Vacio) : "",
+    precioM3Vacio: (p.precioM3Vacio ?? p.precioM3Vacios) != null ? String(p.precioM3Vacio ?? p.precioM3Vacios) : "",
     precioM3: p.precioM3 != null ? String(p.precioM3) : "",
     precioM3Bomba: p.precioM3Bomba != null ? String(p.precioM3Bomba) : "",
     factorBomba: p.factorBomba != null ? String(p.factorBomba) : "1.16",
@@ -364,7 +381,7 @@ function exportXLSX(rows: Programacion[]) {
         "HORA FINAL DESC.": c.horaFinalDescarga, "HORA SALIDA OBRA": c.horaSalidaObra,
         "TIEMPO DESC.": c.tiempoDescarga, "M3 CHOFER": c.m3 ?? "",
         "CLIENTE": r.cliente, "TELÉFONO": r.telefono, "PARA USO": r.paraUso, "DIRECCIÓN": r.direccion,
-        "M3 TOTALES": r.m3Totales ?? "", "M3 VACÍOS": r.m3Vacios ?? "", "$ M3 VACÍO": r.precioM3Vacio ?? "",
+        "M3 SOLICITADOS": m3SolicitadosDe(r) ?? "", "M3 TOTALES": r.m3Totales ?? "", "M3 CON BOMBA": r.m3Bomba ?? "", "M3 CON ACELERANTE": r.m3Acelerante ?? "", "M3 VACÍOS": r.m3Vacios ?? "", "$ M3 VACÍO": r.precioM3Vacio ?? "",
         "T.EXTRA DESC.": r.tiempoExtraDescarga, "EXTRAS": r.extras, "T/D BOM": r.tdBom,
         "RESISTENCIA": r.resistencia, "COLOR": r.color,
         "PRECIO M3": r.precioM3 ?? "", "$ M3 BOMBA": r.precioM3Bomba ?? "", "TOTAL X M3": r.totalXM3 ?? "",
@@ -755,33 +772,23 @@ function FormDrawer({
     setForm((p) => ({ ...p, choferes: p.choferes.filter((_, i) => i !== idx) }));
 
   // ── Auto-calculated (read-only) ──────────────────────────────────────────
-  const m3TotalesAuto = useMemo(() => {
+  const m3Choferes = useMemo(() => {
     const sum = form.choferes.reduce((s, c) => s + (n(c.m3) ?? 0), 0);
     return sum > 0 ? sum : null;
   }, [form.choferes]);
+  // m³ reales = suma de choferes; sin entregas capturadas se usan los solicitados (nunca null encima).
+  const m3SolicitadosForm = n(form.m3Solicitados);
+  const m3TotalesAuto = m3Choferes ?? m3SolicitadosForm ?? initial?.m3Totales ?? null;
+  const esBomba = normalizeTdBom(form.tdBom ?? "") === "Bomba";
 
-  const totalXM3Auto = useMemo(() => {
-    const factorBomba = form.aplicarFactorBomba ? (n(form.factorBomba) ?? 1) : 1;
-    const sum =
-      (n(form.precioM3) ?? 0) * factorBomba +
-      (n(form.precioM3Bomba) ?? 0) * factorBomba +
-      (n(form.color) ?? 0) +
-      (n(form.ltoAcelr) ?? 0) +
-      (n(form.kiloFibra) ?? 0) +
-      (n(form.m3Imper) ?? 0) +
-      (n(form.permisosOC) ?? 0);
-    return sum > 0 ? sum : null;
-  }, [form.precioM3, form.precioM3Bomba, form.aplicarFactorBomba, form.factorBomba, form.color, form.ltoAcelr, form.kiloFibra, form.m3Imper, form.permisosOC]);
-
-  const totalAuto = useMemo(() => {
-    const flatExtras =
-      (n(form.precioM3Vacio) ?? 0) * (n(form.m3Vacios) ?? 0) +
-      (n(form.tuberiaExtra) ?? 0) +
-      (n(form.tiempoExtraDescarga) ?? 0);
-    const m3Base = (totalXM3Auto ?? 0) * (m3TotalesAuto ?? 0);
-    const result = m3Base + flatExtras;
-    return result > 0 ? result : null;
-  }, [totalXM3Auto, m3TotalesAuto, form.precioM3Vacio, form.m3Vacios, form.tuberiaExtra, form.tiempoExtraDescarga]);
+  const { totalXM3: totalXM3Auto, total: totalAuto } = calcTotalesProgramacion({
+    m3: m3TotalesAuto,
+    precioM3: n(form.precioM3), precioM3Bomba: n(form.precioM3Bomba), m3Bomba: esBomba ? n(form.m3Bomba) : null,
+    aplicarFactorBomba: form.aplicarFactorBomba, factorBomba: n(form.factorBomba), color: form.color,
+    ltoAcelr: n(form.ltoAcelr), m3Acelerante: n(form.m3Acelerante), kiloFibra: n(form.kiloFibra), m3Imper: n(form.m3Imper),
+    m3Vacios: n(form.m3Vacios), precioM3Vacio: n(form.precioM3Vacio),
+    permisosOC: n(form.permisosOC), tuberiaExtra: n(form.tuberiaExtra), tiempoExtra: n(form.tiempoExtraDescarga),
+  });
 
   async function handleProbarSGP() {
     setSgpTestando(true);
@@ -840,9 +847,17 @@ function FormDrawer({
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "El campo Cliente es obligatorio." } }));
       return;
     }
+    const tope = m3SolicitadosForm ?? m3TotalesAuto ?? 0;
+    const excede = ([["m3Bomba", "M³ con bomba"], ["m3Acelerante", "M³ con acelerante"]] as const)
+      .filter(([k]) => form[k] !== "" && (n(form[k]) ?? 0) > tope)
+      .map(([, label]) => label);
+    if (excede.length > 0) {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: `${excede.join(" y ")} no puede ser mayor a ${tope} m³.` } }));
+      return;
+    }
     setSaving(true);
     try {
-      const id = initial?.id ?? `prog-${Date.now()}`;
+      const id = initial?.id ?? nuevoIdProgramacion();
       const choferes: ChoferEntry[] = form.choferes.map((c) => ({
         id: c.id,
         chofer: c.chofer.trim(),
@@ -873,14 +888,19 @@ function FormDrawer({
         hsr: form.hsr ?? "",
         choferes,
         tiempoExtraDescarga: (form.tiempoExtraDescarga ?? "").trim(),
+        tiempoExtraCosto: n(form.tiempoExtraDescarga ?? ""),
         m3Totales: m3TotalesAuto,
+        m3Solicitados: m3SolicitadosForm ?? m3Choferes,
+        m3Bomba: esBomba ? n(form.m3Bomba) : null,
+        m3Acelerante: n(form.m3Acelerante),
         extras: (form.extras ?? "").trim(),
         tdBom: normalizeTdBom(form.tdBom ?? ""),
-        ...(normalizeTdBom(form.tdBom ?? "") === "Bomba" && (form.operadorBomba ?? "").trim() ? { operadorBomba: form.operadorBomba.trim() } : {}),
+        operadorBomba: normalizeTdBom(form.tdBom ?? "") === "Bomba" ? (form.operadorBomba ?? "").trim() : "",
         resistencia: (form.resistencia ?? "").trim(),
         color: (form.color ?? "").trim(),
         m3Vacios: n(form.m3Vacios),
         precioM3Vacio: n(form.precioM3Vacio),
+        precioM3Vacios: n(form.precioM3Vacio),
         precioM3: n(form.precioM3),
         precioM3Bomba: n(form.precioM3Bomba),
         factorBomba: form.aplicarFactorBomba ? (n(form.factorBomba) ?? null) : null,
@@ -905,7 +925,8 @@ function FormDrawer({
         })(),
         montoPagado: (() => {
           const p = (form.pagado ?? "").trim();
-          if (p !== "Parcial") return null;
+          // Los abonos de Cobros escriben montoPagado sin tocar "pagado"; no se borran al editar aquí.
+          if (p !== "Parcial") return initial?.montoPagado ?? null;
           if ((n(form.montoPagado) ?? 0) >= (totalAuto ?? 0) && (totalAuto ?? 0) > 0) return null;
           return n(form.montoPagado) ?? null;
         })(),
@@ -937,7 +958,10 @@ function FormDrawer({
           ["resistencia",   "Resistencia"],
           ["tdBom",         "T/D BOM"],
           ["operadorBomba", "Operador de Bomba"],
-          ["m3Totales",     "M³ totales"],
+          ["m3Solicitados", "M³ solicitados"],
+          ["m3Totales",     "M³ entregados"],
+          ["m3Bomba",       "M³ con bomba"],
+          ["m3Acelerante",  "M³ con acelerante"],
           ["extras",        "Extras"],
           ["precioM3",      "Precio M³"],
           ["precioM3Vacio", "Precio M³ Vacío"],
@@ -1304,10 +1328,14 @@ function FormDrawer({
           <Sec title="Concreto" />
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={lbl}>M3 totales <span className="text-emerald-600 normal-case font-normal">(auto)</span></label>
+              <label className={lbl}>M³ solicitados</label>
+              <input type="number" step="0.5" min="0" value={form.m3Solicitados} onChange={(e) => set("m3Solicitados", e.target.value)} placeholder="0" className={inp} onWheel={(e) => e.currentTarget.blur()} />
+            </div>
+            <div>
+              <label className={lbl}>M³ entregados <span className="text-emerald-600 normal-case font-normal">(suma choferes)</span></label>
               <input
                 type="text"
-                value={m3TotalesAuto != null ? String(m3TotalesAuto) : "—"}
+                value={m3Choferes != null ? String(m3Choferes) : "—"}
                 readOnly
                 className={`${roInp} text-emerald-700`}
               />
@@ -1330,9 +1358,18 @@ function FormDrawer({
             </div>
             {normalizeTdBom(form.tdBom) === "Bomba" && (
               <div>
+                <label className={lbl}>M³ con bomba</label>
+                <input type="number" step="0.5" min="0" value={form.m3Bomba} onChange={(e) => set("m3Bomba", e.target.value)} placeholder={m3TotalesAuto != null ? `Todos (${m3TotalesAuto})` : "Todos"} className={inp} onWheel={(e) => e.currentTarget.blur()} />
+              </div>
+            )}
+            {normalizeTdBom(form.tdBom) === "Bomba" && (
+              <div>
                 <label className={lbl}>Operador de Bomba</label>
                 <AppSelect value={form.operadorBomba} onChange={(e) => set("operadorBomba", e.target.value)}>
                   <option value="">Sin asignar</option>
+                  {form.operadorBomba && !operadoresList.some((o) => o.nombre === form.operadorBomba) && (
+                    <option value={form.operadorBomba}>{form.operadorBomba}</option>
+                  )}
                   {operadoresList.map((o) => (
                     <option key={o.id} value={o.nombre}>{o.nombre}</option>
                   ))}
@@ -1409,6 +1446,10 @@ function FormDrawer({
             <div>
               <label className={lbl}>$ Lto Acelr</label>
               <input type="number" step="0.01" min="0" value={form.ltoAcelr} onChange={(e) => set("ltoAcelr", e.target.value)} placeholder="0.00" className={inp} onWheel={(e) => e.currentTarget.blur()} />
+            </div>
+            <div>
+              <label className={lbl}>M³ con acelerante</label>
+              <input type="number" step="0.5" min="0" value={form.m3Acelerante} onChange={(e) => set("m3Acelerante", e.target.value)} placeholder={m3TotalesAuto != null ? `Todos (${m3TotalesAuto})` : "Todos"} className={inp} onWheel={(e) => e.currentTarget.blur()} />
             </div>
             <div>
               <label className={lbl}>$ Kilo Fibra</label>
@@ -1996,9 +2037,7 @@ function TrackingModal({
     setSaving(true);
     try {
       const entrada: FaseEntry = { fase: "Entregado", fecha: new Date().toISOString(), nota: cierreNotas.trim() || undefined };
-      const { id: _id, ...rest } = prog;
       await upsertDocument(COLLECTIONS.programaciones, prog.id, {
-        ...rest,
         fase: "Entregado",
         notasAcceso: cierreNotas.trim() || prog.notasAcceso,
         historial: [...(prog.historial ?? []), entrada],
@@ -2590,7 +2629,7 @@ export default function ProgramacionPage() {
     const unsub = subscribeToCollection<Programacion>(
       COLLECTIONS.programaciones,
       (progs) => {
-        const filtered = filterByPlanta(progs).filter((p) => !p.origenRecibo);
+        const filtered = filterByPlanta(progs).filter((p) => !p.origenRecibo).map(normalizarCamposVentas);
         setProgramaciones(filtered);
         setLoading(false);
 
@@ -2605,17 +2644,16 @@ export default function ProgramacionPage() {
         if (!migrationRan.current) {
           migrationRan.current = true;
 
+          // Solo llena totales faltantes; nunca reescribe montos ya calculados (cobrados o facturados).
           const toFix = filtered.filter((p) => {
-            const { totalXM3, total } = calcTotalesProg(p);
-            return (totalXM3 !== null && p.totalXM3 !== totalXM3) ||
-                   (total !== null && p.total !== total);
+            const { total } = calcTotalesProg(p);
+            return total !== null && (p.total == null || p.total === 0);
           });
           if (toFix.length > 0) {
             Promise.all(
               toFix.map((p) => {
                 const { totalXM3, total } = calcTotalesProg(p);
-                const { id: _id, ...data } = p;
-                return upsertDocument(COLLECTIONS.programaciones, p.id!, withPlantaTag({ ...data, totalXM3, total }));
+                return upsertDocument(COLLECTIONS.programaciones, p.id!, { totalXM3, total });
               })
             ).catch((err) => console.error("Error migrando totales:", err));
           }
@@ -2714,7 +2752,8 @@ export default function ProgramacionPage() {
 
     // SGP — fire and forget, no bloquea el guardado
     const planta = p.planta ?? getCapturePlanta();
-    if (p.resistencia && p.m3Totales && p.hora) {
+    const m3Sgp = m3SolicitadosDe(p);
+    if (p.resistencia && m3Sgp && p.hora) {
       if (isNew) {
         const numCamiones = Math.max(p.choferes?.filter((c) => c.cr?.trim()).length ?? 1, 1);
         const sgpProg = {
@@ -2722,8 +2761,8 @@ export default function ProgramacionPage() {
           numeroErp: String(parseInt(id.replace(/\D/g, "").slice(-9)) % 2000000000),
           producto: p.resistencia,
           productoDescripcion: p.resistencia,
-          cantidadSolicitada: p.m3Totales,
-          metrosPorUnidad: Math.ceil((p.m3Totales ?? 7) / numCamiones),
+          cantidadSolicitada: m3Sgp,
+          metrosPorUnidad: Math.ceil(m3Sgp / numCamiones),
           fechaSuministro: p.dia,
           horaEnObra: p.hora,
           clienteRazonSocial: p.cliente,
@@ -2742,8 +2781,7 @@ export default function ProgramacionPage() {
             const update = res.ok
               ? { sgpSerie: res.sgpSerie ?? "", sgpNumero: res.sgpNumero ?? "", sgpStatus: "enviado" as const }
               : { sgpStatus: "error" as const, sgpError: res.error ?? "Error desconocido" };
-            const { id: _id2, ...rest } = p;
-            upsertDocument(COLLECTIONS.programaciones, id, withPlantaTag({ ...rest, ...update })).catch(() => {});
+            upsertDocument(COLLECTIONS.programaciones, id, update).catch(() => {});
             setProgramaciones((prev) => prev.map((x) => x.id === id ? { ...x, ...update } : x));
             if (res.ok) {
               window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", title: "SGP", message: `Pedido ${res.sgpSerie}-${res.sgpNumero} registrado en dosificadora.` } }));
@@ -2754,7 +2792,7 @@ export default function ProgramacionPage() {
           .catch(() => {});
       } else if (existing?.sgpSerie) {
         const fechaCambio = existing.dia !== p.dia || existing.hora !== p.hora;
-        const m3Cambio = existing.m3Totales !== p.m3Totales;
+        const m3Cambio = m3SolicitadosDe(existing) !== m3Sgp;
         if (fechaCambio) {
           fetch("/api/sgp/reprogramar-pedido", {
             method: "POST",
@@ -2766,7 +2804,7 @@ export default function ProgramacionPage() {
           fetch("/api/sgp/ajustar-pedido", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ serie: existing.sgpSerie, numero: existing.sgpNumero, planta, cantidad: p.m3Totales }),
+            body: JSON.stringify({ serie: existing.sgpSerie, numero: existing.sgpNumero, planta, cantidad: m3Sgp }),
           }).catch(() => {});
         }
       }
@@ -2878,9 +2916,7 @@ export default function ProgramacionPage() {
     setSavingId(prog.id);
     try {
       const entrada: FaseEntry = { fase: "Entregado", fecha: new Date().toISOString(), nota: notas.trim() || undefined };
-      const { id: _id, ...rest } = prog;
       await upsertDocument(COLLECTIONS.programaciones, prog.id, {
-        ...rest,
         fase: "Entregado",
         notasAcceso: notas.trim() || prog.notasAcceso,
         historial: [...(prog.historial ?? []), entrada],
@@ -2896,6 +2932,9 @@ export default function ProgramacionPage() {
           body: JSON.stringify({ serie: prog.sgpSerie, numero: prog.sgpNumero, planta }),
         }).catch(() => {});
       }
+    } catch (err) {
+      console.error("[transporte] error al marcar entregado:", err);
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: "No se pudo marcar como entregado. Intenta de nuevo." } }));
     } finally {
       setSavingId(null);
     }
@@ -2945,8 +2984,7 @@ export default function ProgramacionPage() {
       programacionId: p.id,
     };
     await upsertDocument(COLLECTIONS.cuentasPorCobrar, cxcId, cxcData);
-    const { id: _id, ...rest } = p;
-    await upsertDocument(COLLECTIONS.programaciones, p.id, withPlantaTag({ ...rest, cxcId }));
+    await upsertDocument(COLLECTIONS.programaciones, p.id, { cxcId });
     setProgramaciones((prev) => prev.map((prog) => prog.id === p.id ? { ...prog, cxcId } : prog));
     window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", title: "Enviado a CxC", message: `${p.cliente} · ${currency(p.total)}` } }));
   }

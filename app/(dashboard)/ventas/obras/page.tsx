@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { ArrowDownToLine, CheckSquare, GitMerge, MapPin, Pencil, Plus, Search, Square, Trash2, X } from "lucide-react";
 import { upsertDocument, deleteDocument, getCollectionDocs, COLLECTIONS, where } from "@/lib/db";
 import { normalizeKey } from "@/lib/duplicateCheck";
@@ -440,7 +440,7 @@ export default function CatalogoObrasPage() {
               </thead>
               <tbody>
                 {grouped.map(([cliente, obrasList], groupIdx) => (
-                  <>
+                  <Fragment key={`grupo-${cliente}`}>
                     {/* ── Encabezado de cliente (estilo SAP group header) ── */}
                     <tr key={`group-${cliente}`} className={`bg-[#1A1A1A] ${groupIdx > 0 ? "border-t-2 border-t-[#3A3A3A]" : ""}`}>
                       <td className="pl-4 py-3 w-8">
@@ -504,7 +504,7 @@ export default function CatalogoObrasPage() {
                         </tr>
                       );
                     })}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </table>

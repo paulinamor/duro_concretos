@@ -16,6 +16,8 @@ import { useCollection } from "@/lib/useCollection";
 import { tiposCliente, type Cliente, type TipoCliente } from "@/lib/crmClientes";
 import { matchesQuery } from "@/lib/search";
 import { notificarAutorizadores } from "@/lib/notificaciones";
+import type { Operador } from "@/lib/operadores";
+import { calcTotalesProgramacion, m3SolicitadosDe } from "@/lib/programacionTotales";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,8 +38,12 @@ interface Programacion {
   direccion: string;
   hora: string;
   m3Totales: number | null;
+  m3Solicitados?: number | null;
+  m3Bomba?: number | null;
+  m3Acelerante?: number | null;
   extras: string;
   tdBom: string;
+  operadorBomba?: string;
   resistencia: string;
   color: string;
   paraUso: string;
@@ -53,6 +59,7 @@ interface Programacion {
   permisosOC: number | null;
   m3Vacios: number | null;
   precioM3Vacios?: number | null;
+  precioM3Vacio?: number | null;
   totalXM3: number | null;
   total: number | null;
   recibo: string;
@@ -109,14 +116,18 @@ type VForm = {
   obraNombre: string;
   direccion: string;
   m3Totales: string;
+  m3Bomba: string;
+  m3Acelerante: string;
   m3Vacios: string;
   precioM3Vacios: string;
   paraUso: string;
   resistencia: string;
   extras: string;
   tdBom: string;
+  operadorBomba: string;
   precioM3: string;
   precioM3Bomba: string;
+  ltoAcelr: string;
   kiloFibra: string;
   m3Imper: string;
   tuberiaExtra: string;
@@ -129,11 +140,15 @@ function emptyForm(dia: string): VForm {
   return {
     dia, horaEntrega: "", diaHoraPedido: nowLocalISO(), cliente: "", telefono: "",
     obraNombre: "", direccion: "",
-    m3Totales: "", m3Vacios: "", precioM3Vacios: "", paraUso: "", resistencia: "", extras: "", tdBom: "",
-    precioM3: "", precioM3Bomba: "",
+    m3Totales: "", m3Bomba: "", m3Acelerante: "", m3Vacios: "", precioM3Vacios: "", paraUso: "", resistencia: "", extras: "", tdBom: "",
+    operadorBomba: "", precioM3: "", precioM3Bomba: "", ltoAcelr: "",
     kiloFibra: "", m3Imper: "", tuberiaExtra: "", permisosOC: "", tiempoExtraCosto: "",
     planta: getCapturePlanta(),
   };
+}
+
+function strNum(v: number | null | undefined): string {
+  return v != null && Number.isFinite(v) ? String(v) : "";
 }
 
 function formFromProg(p: Programacion): VForm {
@@ -145,20 +160,24 @@ function formFromProg(p: Programacion): VForm {
     telefono: p.telefono,
     obraNombre: p.nombreObra ?? "",
     direccion: p.direccion,
-    m3Totales: p.m3Totales != null ? String(p.m3Totales) : "",
+    m3Totales: strNum(m3SolicitadosDe(p)),
+    m3Bomba: strNum(p.m3Bomba),
+    m3Acelerante: strNum(p.m3Acelerante),
     m3Vacios: p.m3Vacios != null ? String(p.m3Vacios) : "",
-    precioM3Vacios: p.precioM3Vacios != null ? String(p.precioM3Vacios) : "",
+    precioM3Vacios: strNum(p.precioM3Vacios ?? p.precioM3Vacio),
     paraUso: p.paraUso ?? "",
     resistencia: p.resistencia ?? "",
     extras: p.extras ?? "",
     tdBom: p.tdBom ?? "",
+    operadorBomba: p.operadorBomba ?? "",
+    ltoAcelr: strNum(p.ltoAcelr),
     precioM3: p.precioM3 != null ? String(p.precioM3) : "",
     precioM3Bomba: p.precioM3Bomba != null ? String(p.precioM3Bomba) : "",
     kiloFibra: p.kiloFibra != null ? String(p.kiloFibra) : "",
     m3Imper: p.m3Imper != null ? String(p.m3Imper) : "",
     tuberiaExtra: p.tuberiaExtra != null ? String(p.tuberiaExtra) : "",
     permisosOC: p.permisosOC != null ? String(p.permisosOC) : "",
-    tiempoExtraCosto: p.tiempoExtraCosto != null ? String(p.tiempoExtraCosto) : "",
+    tiempoExtraCosto: strNum(p.tiempoExtraCosto ?? (p.tiempoExtraDescarga ? parseFloat(p.tiempoExtraDescarga) : null)),
     planta: (p.planta === "Pesquería" || p.planta === "Allende")
       ? (p.planta as "Allende" | "Pesquería")
       : getCapturePlanta(),
@@ -201,10 +220,11 @@ function fmtHoraPedido(dt: string) {
 // ─── Drawer ───────────────────────────────────────────────────────────────────
 
 function PedidoDrawer({
-  open, prog, clientesList, obrasData, rawClientes, vendedorNombre, onClose, onSave, onSaveCliente, onSaveObra,
+  open, prog, clientesList, obrasData, rawClientes, operadoresList, vendedorNombre, onClose, onSave, onSaveCliente, onSaveObra,
 }: {
   open: boolean;
   prog: Programacion | null;
+  operadoresList: { id: string; nombre: string }[];
   clientesList: string[];
   obrasData: Obra[];
   rawClientes: Cliente[];
@@ -382,6 +402,14 @@ function PedidoDrawer({
     if (!form.tdBom) missing.push("T / D / BOM");
     if (missing.length > 0) {
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", title: "Campos requeridos", message: missing.join(" · ") } }));
+      return;
+    }
+    const m3Sol = parseFloat(form.m3Totales) || 0;
+    const excede = ([["m3Bomba", "M³ con bomba"], ["m3Acelerante", "M³ con acelerante"]] as const)
+      .filter(([k]) => form[k] !== "" && parseFloat(form[k]) > m3Sol)
+      .map(([, label]) => label);
+    if (excede.length > 0) {
+      window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", title: "Revisa los m³", message: `${excede.join(" y ")} no puede ser mayor a los ${m3Sol} m³ solicitados.` } }));
       return;
     }
     setSaving(true);
@@ -973,6 +1001,28 @@ function PedidoDrawer({
               ))}
             </div>
           </div>
+          {normalizeTdBom(form.tdBom) === "Bomba" && (
+            <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={lbl}>M³ con bomba</label>
+              <input type="number" step="0.5" min="0" value={form.m3Bomba}
+                onChange={(e) => set("m3Bomba", e.target.value)} placeholder={form.m3Totales ? `Todos (${form.m3Totales})` : "Todos"} className={inp}
+                onWheel={(e) => e.currentTarget.blur()} />
+            </div>
+            <div>
+              <label className={lbl}>Operador de bomba</label>
+              <AppSelect value={form.operadorBomba} onChange={(e) => set("operadorBomba", e.target.value)}>
+                <option value="">Sin asignar</option>
+                {form.operadorBomba && !operadoresList.some((o) => o.nombre === form.operadorBomba) && (
+                  <option value={form.operadorBomba}>{form.operadorBomba}</option>
+                )}
+                {operadoresList.map((o) => (
+                  <option key={o.id} value={o.nombre}>{o.nombre}</option>
+                ))}
+              </AppSelect>
+            </div>
+            </div>
+          )}
 
           {/* Extras */}
           <div>
@@ -995,6 +1045,23 @@ function PedidoDrawer({
                     placeholder="0.00" className={inp}
                     onWheel={(e) => e.currentTarget.blur()} />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">$ Lto Acelr (por m³)</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
+                  <input type="number" min="0" step="0.01" value={form.ltoAcelr}
+                    onChange={(e) => set("ltoAcelr", e.target.value)}
+                    placeholder="0.00" className={`${inp} pl-7`}
+                    onWheel={(e) => e.currentTarget.blur()} />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">M³ con acelerante</label>
+                <input type="number" min="0" step="0.5" value={form.m3Acelerante}
+                  onChange={(e) => set("m3Acelerante", e.target.value)}
+                  placeholder={form.m3Totales ? `Todos (${form.m3Totales})` : "Todos"} className={inp}
+                  onWheel={(e) => e.currentTarget.blur()} />
               </div>
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Tubería extra ($)</label>
@@ -1090,14 +1157,22 @@ export default function VentasProgramacionPage() {
   // Carga única — no real-time, para no disparar re-render de toda la página al guardar un cliente
   const [rawClientes, setRawClientes] = useState<Cliente[]>([]);
   const [obrasData, setObrasData] = useState<Obra[]>([]);
+  const [operadoresList, setOperadoresList] = useState<{ id: string; nombre: string }[]>([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     Promise.all([
       getCollectionDocs<Cliente>(COLLECTIONS.clientes),
       getCollectionDocs<Obra>(COLLECTIONS.obras),
-    ]).then(([cls, obs]) => {
+      getCollectionDocs<Operador>(COLLECTIONS.operadores, [where("baja", "==", "")]).catch(() => [] as Operador[]),
+    ]).then(([cls, obs, ops]) => {
       setRawClientes(cls);
       setObrasData(obs);
+      setOperadoresList(
+        ops
+          .filter((o) => !o.baja && o.puesto?.toUpperCase().includes("OPERADOR"))
+          .map((o) => ({ id: o.id, nombre: o.nombre }))
+          .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+      );
     }).finally(() => setLoading(false));
   }, []);
 
@@ -1137,9 +1212,7 @@ export default function VentasProgramacionPage() {
       maxNum++;
       const year = prog.dia?.slice(0, 4) ?? new Date().getFullYear().toString();
       const folio = `PROG-${year}-${String(maxNum).padStart(4, "0")}`;
-      const { id, ...rest } = prog;
-      // El doc ya tiene planta; no llamamos withPlantaTag para no requerir sesión con planta activa
-      return upsertDocument(COLLECTIONS.programaciones, id!, { ...rest, folio });
+      return upsertDocument(COLLECTIONS.programaciones, prog.id!, { folio });
     }));
   }, [allProgs]);
 
@@ -1349,24 +1422,30 @@ export default function VentasProgramacionPage() {
     const precioM3 = form.precioM3 ? parseFloat(form.precioM3) : null;
     const precioM3Bomba = form.precioM3Bomba ? parseFloat(form.precioM3Bomba) : null;
     const kiloFibra = form.kiloFibra ? parseFloat(form.kiloFibra) : null;
+    const ltoAcelr = form.ltoAcelr ? parseFloat(form.ltoAcelr) : null;
+    const operadorBomba = normalizeTdBom(form.tdBom) === "Bomba" ? form.operadorBomba.trim() : "";
     const m3Imper = form.m3Imper ? parseFloat(form.m3Imper) : null;
     const tuberiaExtra = form.tuberiaExtra ? parseFloat(form.tuberiaExtra) : null;
     const permisosOC = form.permisosOC ? parseFloat(form.permisosOC) : null;
     const tiempoExtraCosto = form.tiempoExtraCosto ? parseFloat(form.tiempoExtraCosto) : null;
 
-    // Calculate total: (precioM3 + precioM3Bomba + kiloFibra + m3Imper) * m3 + permisosOC + tuberiaExtra + tiempoExtraCosto
-    // permisosOC es cargo fijo (NO se multiplica por m³)
-    function calcTotal(): number | null {
-      if (!m3 || !precioM3) return null;
-      const txm3 = (precioM3 ?? 0) + (precioM3Bomba ?? 0) + (kiloFibra ?? 0) + (m3Imper ?? 0);
-      const vaciosTotal = (m3Vacios ?? 0) * (precioM3Vacios ?? 0);
-      const t = txm3 * m3 + vaciosTotal + (permisosOC ?? 0) + (tuberiaExtra ?? 0) + (tiempoExtraCosto ?? 0);
-      return t > 0 ? t : null;
+    const m3Bomba = form.m3Bomba !== "" && normalizeTdBom(form.tdBom) === "Bomba" ? parseFloat(form.m3Bomba) : null;
+    const m3Acelerante = form.m3Acelerante !== "" ? parseFloat(form.m3Acelerante) : null;
+    function calcTotal(m3Reales: number | null, base: Partial<Programacion> = {}): number | null {
+      return calcTotalesProgramacion({
+        m3: m3Reales, precioM3, precioM3Bomba, m3Bomba,
+        aplicarFactorBomba: base.aplicarFactorBomba, factorBomba: base.factorBomba, color: base.color,
+        ltoAcelr, m3Acelerante, kiloFibra, m3Imper,
+        m3Vacios, precioM3Vacio: precioM3Vacios, permisosOC, tuberiaExtra, tiempoExtra: tiempoExtraCosto,
+      }).total;
     }
     if (existingId) {
       const current = allProgs.find((p) => p.id === existingId);
       if (!current) return;
       const { id: _id, ...rest } = current;
+      // Si Transporte ya capturó m³ por chofer, esos son los m³ reales; Ventas solo cambia los solicitados.
+      const m3Choferes = ((rest.choferes ?? []) as { m3?: number | null }[]).reduce((sum, c) => sum + (c.m3 ?? 0), 0);
+      const m3Reales = m3Choferes > 0 ? m3Choferes : m3;
 
       // Detect field-level changes for the audit trail
       const TRACKED: Array<[keyof typeof rest, string]> = [
@@ -1374,29 +1453,39 @@ export default function VentasProgramacionPage() {
         ["cliente",      "Cliente"],
         ["telefono",     "Teléfono"],
         ["direccion",    "Dirección"],
-        ["m3Totales",    "m³"],
+        ["m3Solicitados","m³ solicitados"],
+        ["m3Bomba",      "m³ con bomba"],
+        ["m3Acelerante", "m³ con acelerante"],
         ["resistencia",  "Resistencia"],
         ["extras",       "Extras"],
         ["tdBom",        "Tipo/Bomba"],
         ["hora",         "Hora entrega"],
         ["precioM3",     "Precio m³"],
         ["precioM3Bomba","Precio m³ Bomba"],
+        ["m3Vacios",     "m³ vacíos"],
+        ["precioM3Vacios","Precio m³ vacíos"],
+        ["tiempoExtraCosto","Tiempo extra"],
+        ["ltoAcelr",     "$ Lto Acelr"],
+        ["operadorBomba","Operador de bomba"],
         ["nombreObra",   "Obra"],
       ];
       const newValues: Record<string, unknown> = {
         dia: form.dia, cliente: form.cliente.trim().toUpperCase().replace(/\s+/g, " "),
         telefono: form.telefono.trim(), direccion: form.direccion.trim(),
-        m3Totales: m3, m3Vacios, precioM3Vacios, paraUso: form.paraUso.trim(),
+        m3Solicitados: m3, m3Totales: m3Reales, m3Bomba, m3Acelerante,
+        m3Vacios, precioM3Vacios, precioM3Vacio: precioM3Vacios, paraUso: form.paraUso.trim(),
         resistencia: form.resistencia.trim(), extras: form.extras.trim(),
         tdBom: normalizeTdBom(form.tdBom), hora: form.horaEntrega.trim(), precioM3, precioM3Bomba,
-        kiloFibra, m3Imper, tuberiaExtra, permisosOC, tiempoExtraCosto,
-        total: calcTotal(),
+        ltoAcelr, operadorBomba, kiloFibra, m3Imper, tuberiaExtra, permisosOC, tiempoExtraCosto,
+        tiempoExtraDescarga: tiempoExtraCosto != null ? String(tiempoExtraCosto) : "",
+        total: calcTotal(m3Reales, rest),
         nombreObra: form.obraNombre.trim() || rest.nombreObra || "",
         planta: form.planta,
       };
+      const antes: Record<string, unknown> = { ...rest, m3Solicitados: m3SolicitadosDe(rest) };
       const cambios = TRACKED
-        .filter(([k]) => String(rest[k] ?? "") !== String(newValues[k] ?? ""))
-        .map(([k, label]) => ({ campo: label, antes: String(rest[k] ?? ""), despues: String(newValues[k] ?? "") }));
+        .filter(([k]) => String(antes[k] ?? "") !== String(newValues[k] ?? ""))
+        .map(([k, label]) => ({ campo: label, antes: String(antes[k] ?? ""), despues: String(newValues[k] ?? "") }));
 
       const editorLabel = isAdmin && current.vendedor && current.vendedor !== vendedorNombre
         ? `Admin: ${vendedorNombre}`
@@ -1416,7 +1505,7 @@ export default function VentasProgramacionPage() {
         historial: [...(rest.historial ?? []), histEntry],
       };
       await upsertDocument(COLLECTIONS.programaciones, existingId, withPlantaTag(merged));
-      void syncClienteM3(merged.cliente as string, (m3 ?? 0) - (current.m3Totales ?? 0), form.dia);
+      void syncClienteM3(merged.cliente as string, (m3 ?? 0) - (m3SolicitadosDe(current) ?? 0), form.dia);
       if (form.obraNombre.trim()) void autoSaveObra(form.cliente, form.obraNombre, form.direccion);
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", title: "Guardado", message: "Pedido actualizado." } }));
     } else {
@@ -1431,22 +1520,28 @@ export default function VentasProgramacionPage() {
         telefono: form.telefono.trim(),
         nombreObra: form.obraNombre.trim() || undefined,
         direccion: form.direccion.trim(),
+        m3Solicitados: m3,
         m3Totales: m3,
+        m3Bomba,
+        m3Acelerante,
         resistencia: form.resistencia.trim(),
         extras: form.extras.trim(),
         tdBom: normalizeTdBom(form.tdBom),
-        hora: form.horaEntrega.trim(), hsr: "", muestras: "", tiempoExtraDescarga: "",
+        hora: form.horaEntrega.trim(), hsr: "", muestras: "",
+        tiempoExtraDescarga: tiempoExtraCosto != null ? String(tiempoExtraCosto) : "",
+        operadorBomba,
         color: "", paraUso: form.paraUso.trim(), aditivo: "", credito: "",
         recibo: "", fact: "", pagado: "",
         metodoPago: "", fechaPago: "",
         choferes: [],
         m3Vacios,
         precioM3Vacios,
+        precioM3Vacio: precioM3Vacios,
         precioM3,
         precioM3Bomba,
-        factorBomba: null, aplicarFactorBomba: false, ltoAcelr: null,
+        factorBomba: null, aplicarFactorBomba: false, ltoAcelr,
         kiloFibra, m3Imper, tuberiaExtra, permisosOC, tiempoExtraCosto,
-        totalXM3: null, total: calcTotal(),
+        totalXM3: null, total: calcTotal(m3),
         montoPagado: null,
         folio,
         planta: form.planta,
@@ -1475,7 +1570,6 @@ export default function VentasProgramacionPage() {
         usuario: vendedorNombre,
       };
       const updated = {
-        ...rest,
         fase: "Entregado",
         notasAcceso: cierreNotas.trim() || rest.notasAcceso,
         historial: [...(rest.historial ?? []), nuevaFase],
@@ -1506,7 +1600,8 @@ export default function VentasProgramacionPage() {
       Cliente: p.cliente,
       Vendedor: p.vendedor ?? "",
       Dirección: p.direccion ?? "",
-      "m³": p.m3Totales ?? "",
+      "m³ solicitados": m3SolicitadosDe(p) ?? "",
+      "m³ reales": p.m3Totales ?? "",
       "Precio/m³": p.precioM3 ?? "",
       Total: p.total ?? "",
       Pagado: p.pagado ?? "",
@@ -1584,7 +1679,7 @@ export default function VentasProgramacionPage() {
             <Package size={13} className="text-gray-500" />
             <span className="text-xs text-gray-400">M³ en agenda</span>
             <span className="text-sm font-semibold text-white">
-              {pedidosDia.reduce((s, p) => s + (p.m3Totales ?? 0), 0).toLocaleString("es-MX")}
+              {pedidosDia.reduce((s, p) => s + (m3SolicitadosDe(p) ?? 0), 0).toLocaleString("es-MX")}
             </span>
           </div>
           <div className="flex items-center gap-2 bg-[#1A1A1A] rounded-lg px-3 py-2">
@@ -1712,8 +1807,13 @@ export default function VentasProgramacionPage() {
                           <span className="text-xs text-gray-400 truncate max-w-[200px]">{p.direccion}</span>
                         )
                       )}
-                      {p.m3Totales != null && (
-                        <span className="text-xs text-blue-400 font-semibold">{p.m3Totales} m³</span>
+                      {m3SolicitadosDe(p) != null && (
+                        <span className="text-xs text-blue-400 font-semibold">
+                          {m3SolicitadosDe(p)} m³
+                          {p.m3Totales != null && p.m3Totales !== m3SolicitadosDe(p) && (
+                            <span className="text-gray-400 font-normal"> · entregados {p.m3Totales}</span>
+                          )}
+                        </span>
                       )}
                       {p.tdBom && (
                         <span className="text-xs text-gray-500">{p.tdBom}</span>
@@ -1846,9 +1946,15 @@ export default function VentasProgramacionPage() {
                     <p className="text-white font-semibold">{timelineProg.hora}</p>
                   </div>
                 )}
-                {timelineProg.m3Totales != null && (
+                {m3SolicitadosDe(timelineProg) != null && (
                   <div>
                     <p className="text-gray-600 mb-0.5">m³ pedidos</p>
+                    <p className="text-blue-400 font-semibold">{m3SolicitadosDe(timelineProg)} m³</p>
+                  </div>
+                )}
+                {timelineProg.m3Totales != null && timelineProg.m3Totales !== m3SolicitadosDe(timelineProg) && (
+                  <div>
+                    <p className="text-gray-600 mb-0.5">m³ entregados</p>
                     <p className="text-blue-400 font-semibold">{timelineProg.m3Totales} m³</p>
                   </div>
                 )}
@@ -2039,6 +2145,7 @@ export default function VentasProgramacionPage() {
         clientesList={clientesList}
         obrasData={obrasData}
         rawClientes={rawClientes}
+        operadoresList={operadoresList}
         vendedorNombre={vendedorNombre}
         onClose={() => { setShowDrawer(false); setEditing(null); }}
         onSave={handleSave}

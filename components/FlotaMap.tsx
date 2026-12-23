@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { agruparPorCercania } from "@/lib/agruparMarcadores";
 
 export type VehicleLocation = {
   id:             string;
@@ -110,6 +111,20 @@ function replayMarkerSvgUrl(heading: number): string {
   return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
 }
 
+function grupoSvgUrl(cantidad: number, enRuta: boolean): string {
+  const t = String(cantidad);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38">
+    <circle cx="19" cy="19" r="17" fill="rgba(15,23,42,0.88)" stroke="${enRuta ? "#22c55e" : "white"}" stroke-width="3"/>
+    <text x="19" y="23.5" text-anchor="middle" fill="white" font-size="13" font-weight="800"
+      font-family="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">${t}</text>
+  </svg>`;
+  return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+}
+
+// Por debajo de este zoom, las unidades a menos de RADIO_GRUPO_PX en pantalla se juntan en un círculo.
+const ZOOM_SIN_GRUPOS = 16;
+const RADIO_GRUPO_PX  = 48;
+
 let mapsApiInitialized = false;
 
 type GMap        = google.maps.Map;
@@ -134,8 +149,73 @@ export default function FlotaMap({
   const geofenceCirclesRef = useRef<GCircle[]>([]);
   const geofenceLabelsRef  = useRef<GMarker[]>([]);
   const replayMarkerRef    = useRef<GMarker | null>(null);
+  const gruposRef          = useRef<GMarker[]>([]);
+  const vehiclesRef        = useRef(vehicles);
+  const selectedRef        = useRef(selectedId);
   const onClickRef         = useRef(onVehicleClick);
   onClickRef.current       = onVehicleClick;
+  useEffect(() => {
+    vehiclesRef.current = vehicles;
+    selectedRef.current = selectedId;
+  }, [vehicles, selectedId]);
+
+  function reagrupar() {
+    const map = mapRef.current;
+    if (!map || !window.google) return;
+    gruposRef.current.forEach((g) => g.setMap(null));
+    gruposRef.current = [];
+    const proj = map.getProjection();
+    const zoom = map.getZoom() ?? 11;
+    const conMarcador = vehiclesRef.current.filter((v) => markersRef.current[v.id]);
+    if (!proj || zoom >= ZOOM_SIN_GRUPOS) {
+      conMarcador.forEach((v) => markersRef.current[v.id].setMap(map));
+      return;
+    }
+    const escala = 2 ** zoom;
+    const puntos = conMarcador.map((v) => {
+      const w = proj.fromLatLngToPoint(new google.maps.LatLng(v.lat, v.lng));
+      return { id: v.id, x: (w?.x ?? 0) * escala, y: (w?.y ?? 0) * escala };
+    });
+    const porId = new Map(conMarcador.map((v) => [v.id, v]));
+    const nunca = new Set(selectedRef.current ? [selectedRef.current] : []);
+    for (const grupo of agruparPorCercania(puntos, RADIO_GRUPO_PX, nunca)) {
+      if (grupo.length === 1) { markersRef.current[grupo[0]].setMap(map); continue; }
+      const miembros = grupo.map((id) => porId.get(id)!);
+      miembros.forEach((v) => markersRef.current[v.id].setMap(null));
+      const lat = miembros.reduce((a, v) => a + v.lat, 0) / miembros.length;
+      const lng = miembros.reduce((a, v) => a + v.lng, 0) / miembros.length;
+      const enRuta = miembros.some((v) => v.speedMph > 0.5);
+      const nombres = miembros.map((v) => v.name).sort((a, b) => a.localeCompare(b, "es"));
+      const marcador = new google.maps.Marker({
+        position: { lat, lng },
+        map,
+        icon: { url: grupoSvgUrl(miembros.length, enRuta), size: new google.maps.Size(38, 38), anchor: new google.maps.Point(19, 19) },
+        title: `${miembros.length} unidades: ${nombres.join(", ")}`,
+        zIndex: 30,
+      });
+      marcador.addListener("click", () => {
+        const bounds = new google.maps.LatLngBounds();
+        miembros.forEach((v) => bounds.extend({ lat: v.lat, lng: v.lng }));
+        const ne = bounds.getNorthEast(), sw = bounds.getSouthWest();
+        const mismoPunto = Math.abs(ne.lat() - sw.lat()) < 0.0008 && Math.abs(ne.lng() - sw.lng()) < 0.0008;
+        if (mismoPunto) {
+          infoWindowRef.current?.setContent(
+            `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;color:#111;min-width:170px">
+              <p style="font-weight:700;margin:0 0 4px">${miembros.length} unidades en este punto</p>
+              ${nombres.map((n) => `<div style="padding:2px 0">${escXml(n)}</div>`).join("")}
+            </div>`,
+          );
+          // Se ancla a la posición, no al círculo: reagrupar() lo recrea al moverse el mapa.
+          infoWindowRef.current?.setPosition({ lat, lng });
+          infoWindowRef.current?.setOptions({ pixelOffset: new google.maps.Size(0, -16) });
+          infoWindowRef.current?.open({ map });
+        } else {
+          map.fitBounds(bounds, { top: 80, right: 80, bottom: 80, left: 80 });
+        }
+      });
+      gruposRef.current.push(marcador);
+    }
+  }
 
   // Init map
   useEffect(() => {
@@ -171,6 +251,7 @@ export default function FlotaMap({
         });
         mapRef.current        = map;
         infoWindowRef.current = new google.maps.InfoWindow();
+        map.addListener("idle", reagrupar);
         trafficRef.current    = new google.maps.TrafficLayer();
         if (showTraffic) trafficRef.current.setMap(map);
       });
@@ -372,6 +453,7 @@ export default function FlotaMap({
             onClickRef.current(v.id);
           } else {
             infoWindowRef.current?.setContent(infoContent);
+            infoWindowRef.current?.setOptions({ pixelOffset: new google.maps.Size(0, 0) });
             infoWindowRef.current?.open(map, marker);
           }
         });
@@ -384,19 +466,22 @@ export default function FlotaMap({
       vehicles.forEach((v) => bounds.extend({ lat: v.lat, lng: v.lng }));
       map.fitBounds(bounds, { top: 50, right: 50, bottom: 50, left: 50 });
     }
+    reagrupar();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehicles]);
 
   // Pan to selected vehicle
   useEffect(() => {
     if (!selectedId || !mapRef.current || !window.google) return;
     const v = vehicles.find((x) => x.id === selectedId);
-    if (v) { mapRef.current.panTo({ lat: v.lat, lng: v.lng }); mapRef.current.setZoom(16); }
+    if (v) { mapRef.current.panTo({ lat: v.lat, lng: v.lng }); mapRef.current.setZoom(16); reagrupar(); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
   // Cleanup
   useEffect(() => () => {
     Object.values(markersRef.current).forEach((m) => m.setMap(null));
+    gruposRef.current.forEach((g) => g.setMap(null));
     Object.values(trailsRef.current).forEach((p) => p.setMap(null));
     geofenceCirclesRef.current.forEach((c) => c.setMap(null));
     geofenceLabelsRef.current.forEach((m) => m.setMap(null));

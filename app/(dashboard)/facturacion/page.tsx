@@ -9,7 +9,12 @@ import {
 import AppSelect from "@/components/AppSelect";
 import KPICard from "@/components/KPICard";
 import StatusBadge from "@/components/StatusBadge";
-import { getCollectionDocs, getDocument, upsertDocument, deleteDocument, COLLECTIONS, orderBy, limit } from "@/lib/db";
+import { getCollectionDocs, getDocument, upsertDocument, deleteDocument, COLLECTIONS, orderBy, limit, where } from "@/lib/db";
+import { razonesFiscalesDe, buscarRazonPorRfc, type RazonSocialFiscal } from "@/lib/crmClientes";
+import {
+  conceptosDesdeRemisiones, validarSeleccionRemisiones, totalRemisiones, normClienteFactura,
+  type RemisionFacturable,
+} from "@/lib/facturacionRemisiones";
 import { useCollectionRaw } from "@/lib/useCollection";
 import { withPlantaTag, filterByPlanta, getStoredSession, DEVELOPER_EMAIL } from "@/lib/auth";
 import { REGIMEN_FISCAL, USO_CFDI } from "@/lib/sat-catalogs";
@@ -200,6 +205,7 @@ interface CfdiEmitido {
   creadoPor?:    string;
   emisorRfc?:    string;
   clienteCp?:    string;
+  remisionIds?:  string[];
 }
 
 interface PedidoProg {
@@ -300,6 +306,12 @@ function EmitirDrawer({
   const [pedidoSel, setPedidoSel]       = useState<PedidoProg | null>(null);
   const [pedidoQuery, setPedidoQuery]   = useState("");
   const [clienteFinalSugerido, setClienteFinalSugerido] = useState<{ rfc: string; nombre: string } | null>(null);
+  const [remisionesDisp, setRemisionesDisp] = useState<RemisionFacturable[]>([]);
+  const [remSel, setRemSel]             = useState<string[]>([]);
+  const [remQuery, setRemQuery]         = useState("");
+  const [remError, setRemError]         = useState("");
+  const [razonesCliente, setRazonesCliente] = useState<(RazonSocialFiscal & { principal: boolean })[]>([]);
+  const [razonSelId, setRazonSelId]     = useState("principal");
 
   useEffect(() => {
     if (!open) return;
@@ -307,6 +319,18 @@ function EmitirDrawer({
     setError(""); setFieldErrors({});
     setPedidoSel(null); setPedidoQuery("");
     setClienteFinalSugerido(null);
+    setRemSel([]); setRemQuery(""); setRemError("");
+    setRazonesCliente([]); setRazonSelId("principal");
+    getCollectionDocs<RemisionFacturable & { tipo?: string }>(COLLECTIONS.remisiones, [where("tipo", "==", "despacho")])
+      .then((docs) => {
+        const cutoff = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        setRemisionesDisp(
+          filterByPlanta(docs)
+            .filter((r) => !r.facturaUuid && (r.fecha ?? "") >= cutoff)
+            .sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? "")),
+        );
+      })
+      .catch(() => setRemisionesDisp([]));
     getCollectionDocs<EmisorFm>("emisoresFm")
       .then((docs) => setEmisoresFm(filterByPlanta(docs.filter((d) => d.activo !== false))))
       .catch(() => {});
@@ -345,16 +369,20 @@ function EmitirDrawer({
     setRfcLookupLoading(true);
     setClienteFinalSugerido(null);
     try {
-      const clientes = await getCollectionDocs<{ rfc?: string; razonSocial?: string; regimenFiscal?: string; cp?: string; email?: string; usoCfdi?: string; esContratista?: boolean; clienteFinalRfc?: string; clienteFinalNombre?: string }>(
+      const clientes = await getCollectionDocs<{ id: string; rfc?: string; razonSocial?: string; regimenFiscal?: string; cp?: string; email?: string; usoCfdi?: string; esContratista?: boolean; clienteFinalRfc?: string; clienteFinalNombre?: string; razonesSociales?: RazonSocialFiscal[] }>(
         COLLECTIONS.clientes, [],
       );
-      const match = clientes.find((c) => c.rfc?.toUpperCase() === clean);
-      if (match) {
-        if (match.razonSocial)   setNombre(match.razonSocial);
-        if (match.regimenFiscal) setRegimen(match.regimenFiscal);
-        if (match.cp)            setCp(match.cp);
-        if (match.email)         setEmail(match.email);
-        if (match.usoCfdi)       setUso(match.usoCfdi);
+      const found = buscarRazonPorRfc(clientes, clean);
+      const match = found?.cliente;
+      if (found && match) {
+        const rz = found.razon;
+        if (rz.razonSocial)   setNombre(rz.razonSocial);
+        if (rz.regimenFiscal) setRegimen(rz.regimenFiscal);
+        if (rz.cp)            setCp(rz.cp);
+        if (rz.email)         setEmail(rz.email);
+        if (rz.usoCfdi)       setUso(rz.usoCfdi);
+        setRazonesCliente(razonesFiscalesDe(match));
+        setRazonSelId(rz.id);
         // Si es contratista y tiene cliente final registrado, sugerirlo
         if (match.esContratista && match.clienteFinalRfc) {
           setClienteFinalSugerido({
@@ -385,14 +413,19 @@ function EmitirDrawer({
       claveUnidad:   "MTQ",
       tasaIVA:       0.16,
     }]);
-    // Buscar datos fiscales del cliente por nombre
+    setRemSel([]); setRemError("");
+    await cargarReceptorPorNombre(p.cliente);
+  }
+
+  // Busca los datos fiscales del cliente por nombre (pedido o remisiones) y ofrece sus razones sociales.
+  async function cargarReceptorPorNombre(clienteNombre: string) {
     setRfcLookupLoading(true);
     try {
       const all = await getCollectionDocs<{
-        razonSocial?: string; nombre?: string; rfc?: string;
-        regimenFiscal?: string; cp?: string; email?: string; usoCfdi?: string;
+        id: string; razonSocial?: string; nombre?: string; rfc?: string;
+        regimenFiscal?: string; cp?: string; email?: string; usoCfdi?: string; razonesSociales?: RazonSocialFiscal[];
       }>(COLLECTIONS.clientes, []);
-      const pedCliente = p.cliente.toLowerCase().trim();
+      const pedCliente = clienteNombre.toLowerCase().trim();
       const cl = all.find(c => {
         const name = (c.razonSocial ?? c.nombre ?? "").toLowerCase().trim();
         return name && (name.includes(pedCliente) || pedCliente.includes(name));
@@ -403,8 +436,62 @@ function EmitirDrawer({
         if (cl.cp)            setCp(cl.cp.trim());
         if (cl.email)         setEmail(cl.email.trim());
         if (cl.usoCfdi)       setUso(cl.usoCfdi);
+        setRazonesCliente(razonesFiscalesDe(cl));
+        setRazonSelId("principal");
+      } else {
+        setRazonesCliente([]);
       }
     } catch { /* ignorar */ } finally { setRfcLookupLoading(false); }
+  }
+
+  function elegirRazon(r: RazonSocialFiscal & { principal: boolean }) {
+    setRazonSelId(r.id);
+    setRfc(r.rfc);
+    setNombre(r.razonSocial);
+    if (r.regimenFiscal) setRegimen(r.regimenFiscal);
+    setCp((r.cp ?? "").trim());
+    setEmail((r.email ?? "").trim());
+    if (r.usoCfdi) setUso(r.usoCfdi);
+    setClienteFinalSugerido(null);
+    setFieldErrors((p) => ({ ...p, rfc: "", nombre: "", cp: "" }));
+  }
+
+  const precioPorProgramacion = useMemo(
+    () => Object.fromEntries(pedidos.filter((p) => p.id).map((p) => [p.id!, p.precioM3])),
+    [pedidos],
+  );
+  const remisionesSeleccionadas = useMemo(
+    () => remSel.map((id) => remisionesDisp.find((r) => r.id === id)).filter((r): r is RemisionFacturable => !!r),
+    [remSel, remisionesDisp],
+  );
+  const remisionesFiltradas = useMemo(() => {
+    const q = remQuery.trim().toLowerCase();
+    const base = remisionesSeleccionadas.length > 0
+      ? remisionesDisp.filter((r) => normClienteFactura(r.cliente) === normClienteFactura(remisionesSeleccionadas[0].cliente))
+      : remisionesDisp;
+    if (!q) return base;
+    return base.filter((r) =>
+      (r.cliente ?? "").toLowerCase().includes(q) || (r.noRemision ?? "").toLowerCase().includes(q) ||
+      (r.obra ?? "").toLowerCase().includes(q) || (r.fecha ?? "").includes(q),
+    );
+  }, [remisionesDisp, remQuery, remisionesSeleccionadas]);
+
+  async function toggleRemision(r: RemisionFacturable) {
+    const ya = remSel.includes(r.id);
+    const nextIds = ya ? remSel.filter((id) => id !== r.id) : [...remSel, r.id];
+    const nextRems = nextIds.map((id) => remisionesDisp.find((x) => x.id === id)).filter((x): x is RemisionFacturable => !!x);
+    const err = validarSeleccionRemisiones(nextRems);
+    if (err) { setRemError(err); return; }
+    setRemError("");
+    setRemSel(nextIds);
+    if (nextRems.length === 0) { setConceptos([emptyConcepto()]); return; }
+    setConceptos(conceptosDesdeRemisiones(nextRems, precioPorProgramacion));
+    setFieldErrors({});
+    if (remSel.length === 0) {
+      setPedidoSel(null);
+      setNombre(r.cliente);
+      await cargarReceptorPorNombre(r.cliente);
+    }
   }
 
   const pedidosFiltrados = useMemo(() => {
@@ -538,7 +625,22 @@ function EmitirDrawer({
         createdAt:     new Date().toISOString(),
         creadoPor:     userEmail || undefined,
         emisorRfc:     emisorSel!.rfc,
+        ...(remSel.length > 0 ? { remisionIds: remSel } : {}),
       });
+      if (remSel.length > 0) {
+        const facturaFolio = `${serie || ""}${serie ? "-" : ""}${data.folio ?? folio}`;
+        upsertDocument(COLLECTIONS.cfdiEmitidos, data.uuid, { remisionIds: remSel }).catch((e) => console.error("[facturacion] remisionIds:", e));
+        const marcadas = await Promise.allSettled(remSel.map((id) => upsertDocument(COLLECTIONS.remisiones, id, {
+          facturaUuid: data.uuid,
+          facturaFolio,
+          facturamaId: data.facturamaId,
+          facturadaEn: new Date().toISOString(),
+        })));
+        const fallidas = marcadas.filter((m) => m.status === "rejected").length;
+        if (fallidas > 0) {
+          window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "error", message: `La factura se timbró, pero ${fallidas} remisión(es) no quedaron marcadas como facturadas. Márcalas desde Remisiones.` } }));
+        }
+      }
       onEmitido(nuevo);
       setCfdiTimbrado(nuevo);
       setPaso("timbrado");
@@ -578,6 +680,7 @@ function EmitirDrawer({
         vencimiento,
         status:       "Pendiente",
         notas:        `CFDI timbrado: ${cfdiTimbrado.uuid}`,
+        ...(cfdiTimbrado.remisionIds?.length ? { remisionIds: cfdiTimbrado.remisionIds } : {}),
       }));
       window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "success", message: "Factura agregada a CXC · Pendiente de cobro." } }));
       onClose();
@@ -777,9 +880,96 @@ function EmitirDrawer({
             )}
           </div>
 
+          {/* ── Varias remisiones en una factura ─────────────────────────── */}
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4" data-testid="bloque-remisiones">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <ClipboardList size={15} className="text-gray-600" />
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-700">Facturar varias remisiones</p>
+              </div>
+              {remSel.length > 0 && (
+                <button
+                  onClick={() => { setRemSel([]); setRemError(""); setConceptos([emptyConcepto()]); }}
+                  className="text-xs text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
+                >
+                  Quitar remisiones
+                </button>
+              )}
+            </div>
+            {remisionesSeleccionadas.length > 0 && (() => {
+              const t = totalRemisiones(remisionesSeleccionadas);
+              return (
+                <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  <span><strong>{remisionesSeleccionadas.length}</strong> {remisionesSeleccionadas.length !== 1 ? "remisiones" : "remisión"} de {remisionesSeleccionadas[0].cliente}</span>
+                  <span>{t.m3} m³</span>
+                  {subtotal > 0 && <span>Subtotal: <strong>{fmt(subtotal)}</strong> + IVA</span>}
+                </div>
+              );
+            })()}
+            {remError && <p className="mb-2 text-xs text-red-500 flex items-center gap-1"><AlertCircle size={11} />{remError}</p>}
+            <div className="relative mb-2">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                value={remQuery}
+                onChange={(e) => setRemQuery(e.target.value)}
+                placeholder="Buscar remisión por cliente, número, obra o fecha…"
+                className={`${inputCls} pl-9 text-sm`}
+              />
+            </div>
+            {(remQuery.trim() || remSel.length > 0) ? (
+              <div className="rounded-lg border border-gray-200 bg-white max-h-56 overflow-y-auto">
+                {remisionesFiltradas.length === 0 ? (
+                  <p className="text-center text-gray-400 text-xs py-4">Sin remisiones por facturar</p>
+                ) : remisionesFiltradas.slice(0, 50).map((r) => {
+                  const on = remSel.includes(r.id);
+                  return (
+                    <label key={r.id} className={`flex items-center gap-3 px-3.5 py-2 border-b border-gray-100 last:border-0 cursor-pointer ${on ? "bg-emerald-50" : "hover:bg-gray-50"}`}>
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={() => void toggleRemision(r)}
+                        aria-label={`Remisión ${r.noRemision}`}
+                        className="h-4 w-4 accent-emerald-600 cursor-pointer shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-gray-900 text-sm font-medium leading-tight truncate">#{r.noRemision} · {r.cliente}</p>
+                        <p className="text-gray-400 text-xs mt-0.5 truncate">{r.fecha}{r.obra ? ` · ${r.obra}` : ""}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-gray-600 text-xs font-mono">{r.m3} m³ {r.mezcla ?? ""}</p>
+                        {r.monto ? <p className="text-[#CC2229] text-xs font-semibold">{fmt(r.monto)}</p> : <p className="text-amber-600 text-[10px]">Sin monto</p>}
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-gray-400 text-xs text-center py-1.5">Escribe para buscar remisiones sin facturar (últimos 180 días). Solo se pueden juntar remisiones del mismo cliente.</p>
+            )}
+          </div>
+
           {/* Cliente */}
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-3">Datos del receptor</p>
+            {razonesCliente.length > 1 && (
+              <div className="mb-3 rounded-xl border border-gray-200 bg-white p-3" data-testid="selector-razon-social">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-2">Facturar a</p>
+                <div className="flex flex-wrap gap-2">
+                  {razonesCliente.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => elegirRazon(r)}
+                      aria-pressed={razonSelId === r.id}
+                      className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${razonSelId === r.id ? "border-[#CC2229] bg-[#CC2229]/5 text-gray-900" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}
+                    >
+                      <span className="block font-semibold">{r.razonSocial || "—"}</span>
+                      <span className="block font-mono text-[11px] text-gray-500">{r.rfc || "Sin RFC"}{r.principal ? " · principal" : ""}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Field label="RFC *">
@@ -1032,6 +1222,12 @@ function EmitirDrawer({
             <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-2.5">
               <PRow label="Tipo" value={tipo === "I" ? "I — Ingreso" : tipo === "E" ? "E — Egreso" : "T — Traslado"} />
               <PRow label="Serie / Folio" value={`${serie || "–"} / ${folio}`} />
+              {remSel.length > 0 && (
+                <div className="flex items-baseline justify-between gap-4 text-sm">
+                  <span className="text-gray-400 shrink-0">Remisiones</span>
+                  <span className="text-gray-800 text-right">{remisionesSeleccionadas.map((r) => `#${r.noRemision}`).join(", ")}</span>
+                </div>
+              )}
               <PRow label="Método pago" value={metodo === "PUE" ? "PUE — Pago en una exhibición" : "PPD — Pago en parcialidades o diferido"} />
               {metodo !== "PPD" && <PRow label="Forma pago" value={`${forma} — ${FORMA_PAGO.find((f) => f.clave === forma)?.desc ?? ""}`} />}
               <PRow label="Uso CFDI" value={`${uso} — ${USO_CFDI.find((u) => u.clave === uso)?.desc ?? ""}`} />
@@ -2589,14 +2785,14 @@ export default function FacturacionPage() {
         </div>
 
         {tab === "historial" && (
-          <div className="flex items-center gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-auto">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar por cliente, RFC o UUID…"
-                className="bg-[#242424] border border-[#3A3A3A] rounded-xl pl-8 pr-4 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#CC2229] w-64 transition-colors"
+                className="bg-[#242424] border border-[#3A3A3A] rounded-xl pl-8 pr-4 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#CC2229] w-full sm:w-64 transition-colors"
               />
             </div>
             <PlantaRequired>

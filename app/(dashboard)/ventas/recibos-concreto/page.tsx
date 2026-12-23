@@ -11,6 +11,7 @@ import {
   ConcreteAditivo, ConcreteExtraRow, concreteReceiptResistencias,
   defaultAditivos, formatReceiptDate, getTotalM3, getTotalM3Bombeado,
   makeProducto, makeExtraLibre, migrateReceipt, syncReceiptWithTrip,
+  findLastReceiptForCliente, prefillFromReceipt, lastProductoForResistencia,
 } from "@/lib/concreteReceipts";
 import { upsertDocument, deleteDocument, COLLECTIONS, getCollectionDocs } from "@/lib/db";
 import type { SolicitudAutorizacion } from "@/lib/db";
@@ -20,6 +21,7 @@ import { notificarAutorizadores } from "@/lib/notificaciones";
 import { useConfirmDelete } from "@/lib/delete-context";
 import { todayCST } from "@/lib/dateUtils";
 import { useCollectionWithLoading, useCollectionRawWithLoading } from "@/lib/useCollection";
+import { useActivePlanta } from "@/lib/usePlantaSync";
 import type { Cliente } from "@/lib/crmClientes";
 import { matchesQuery } from "@/lib/search";
 import KPICard from "@/components/KPICard";
@@ -80,17 +82,13 @@ export default function RecibosConcretoPage() {
   const activeReceipts = useMemo(() => savedReceipts.filter((r) => !r.cancelado), [savedReceipts]);
   const { data: allRemisionesGlobal } = useCollectionRawWithLoading<ConcreteReceipt>(COLLECTIONS.remisiones);
 
-  const [plantaFilter, setPlantaFilter] = useState<Planta>(() => getActivePlanta());
-
-  useEffect(() => {
-    const sync = () => setPlantaFilter(getActivePlanta());
-    window.addEventListener("duro:session-updated", sync);
-    return () => window.removeEventListener("duro:session-updated", sync);
-  }, []);
+  const plantaFilter = useActivePlanta();
 
   const [receipt, setReceipt] = useState<ConcreteReceipt>(() => createReceipt([]));
   const [receiptPlanta, setReceiptPlanta] = useState<"Allende" | "Pesquería">(() => getCapturePlanta());
   const [isLoadedReceipt, setIsLoadedReceipt] = useState(false);
+  // Precarga desde el último recibo del cliente: guarda el estado previo para poder deshacer.
+  const [prefill, setPrefill] = useState<{ numero: number; fecha: string; antes: ConcreteReceipt } | null>(null);
   const [showForm, setShowForm] = useState(false);
   const confirmDelete = useConfirmDelete();
   const [saving, setSaving] = useState(false);
@@ -222,6 +220,51 @@ export default function RecibosConcretoPage() {
     });
   }
 
+  const ultimoReciboCliente = useMemo(
+    () => (isLoadedReceipt || !receipt.cliente ? null : findLastReceiptForCliente(allRemisionesGlobal, receipt.cliente, receiptPlanta, receipt.id)),
+    [allRemisionesGlobal, receipt.cliente, receiptPlanta, receipt.id, isLoadedReceipt],
+  );
+
+  function reciboSinCapturar(r: ConcreteReceipt) {
+    return r.productos.every((p) => !p.m3 && !p.precioPorM3) &&
+      !r.bombaPrecioM3 && !r.metrosVaciosCantidad && !r.metrosVaciosPrecio &&
+      r.aditivos.every((a) => !a.checked && !a.dosis && !a.precio) &&
+      r.extrasLibres.every((e) => !e.concepto.trim() && !e.precio.trim() && !e.cantidad.trim());
+  }
+
+  function aplicarPrecarga(base: ConcreteReceipt, last: ConcreteReceipt) {
+    setPrefill({ numero: last.receiptNumber, fecha: last.fecha, antes: base });
+    setReceipt(prefillFromReceipt(base, last));
+  }
+
+  function deshacerPrecarga() {
+    if (!prefill) return;
+    setReceipt((cur) => {
+      const restored = { ...prefill.antes, cliente: cur.cliente, direccionObra: cur.direccionObra, fecha: cur.fecha };
+      return { ...restored, ...calculateConcreteReceiptTotal(restored) };
+    });
+    setPrefill(null);
+  }
+
+  function seleccionarCliente(v: string) {
+    const base = prefill ? { ...prefill.antes } : receipt;
+    const limpio = { ...base, cliente: v, direccionObra: v !== receipt.cliente ? "" : receipt.direccionObra };
+    const last = !isLoadedReceipt && v ? findLastReceiptForCliente(allRemisionesGlobal, v, receiptPlanta, receipt.id) : null;
+    if (last && (prefill || reciboSinCapturar(base))) {
+      aplicarPrecarga(limpio, last);
+      return;
+    }
+    if (prefill) setPrefill(null);
+    setReceipt({ ...limpio, ...calculateConcreteReceiptTotal(limpio) });
+  }
+
+  function seleccionarResistencia(p: ConcreteProducto, resistencia: string) {
+    const previo = !p.precioPorM3 && resistencia
+      ? lastProductoForResistencia(allRemisionesGlobal, receipt.cliente, resistencia, receiptPlanta, receipt.id)
+      : null;
+    updateProducto(p.id, previo ? { resistencia, precioPorM3: previo.precioPorM3, supplyType: previo.supplyType } : { resistencia });
+  }
+
   function updateProducto(id: string, partial: Partial<ConcreteProducto>) {
     setReceipt((cur) => {
       const productos = cur.productos.map((p) => p.id === id ? { ...p, ...partial } : p);
@@ -277,6 +320,7 @@ export default function RecibosConcretoPage() {
 
   // ── Form actions ──────────────────────────────────────────────────────────
   function openNew() {
+    setPrefill(null);
     setReceipt(createReceipt([]));
     setReceiptPlanta(getCapturePlanta());
     setIsLoadedReceipt(false);
@@ -286,6 +330,7 @@ export default function RecibosConcretoPage() {
   }
 
   function resetToNew() {
+    setPrefill(null);
     setReceipt(createReceipt([]));
     setIsLoadedReceipt(false);
     setShowForm(false);
@@ -516,6 +561,7 @@ export default function RecibosConcretoPage() {
       return;
     }
     if (canEditDirectly) {
+      setPrefill(null);
       setReceipt(migrateReceipt({ ...savedReceipt }));
       setReceiptPlanta(((savedReceipt as unknown as { planta?: string }).planta === "Pesquería") ? "Pesquería" : "Allende");
       setIsLoadedReceipt(true);
@@ -870,11 +916,23 @@ export default function RecibosConcretoPage() {
                 </div>
                 <div>
                   <label className={lbl}>Nombre del cliente</label>
+                  {prefill && (
+                    <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                      <span>Se cargaron productos, precios y extras del recibo #{String(prefill.numero).padStart(4, "0")} ({prefill.fecha.split("-").reverse().join("/")}). Captura los m³ de hoy.</span>
+                      <button type="button" onClick={deshacerPrecarga} className="shrink-0 font-semibold underline cursor-pointer">Deshacer</button>
+                    </div>
+                  )}
+                  {!prefill && ultimoReciboCliente && !reciboSinCapturar(receipt) && (
+                    <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                      <span>Este cliente tiene un recibo anterior (#{String(ultimoReciboCliente.receiptNumber).padStart(4, "0")}).</span>
+                      <button type="button" onClick={() => aplicarPrecarga(receipt, ultimoReciboCliente)} className="shrink-0 font-semibold text-[#CC2229] underline cursor-pointer">Cargar sus precios y extras</button>
+                    </div>
+                  )}
                   <AppSelect
                     value={receipt.cliente}
                     onChange={(e) => {
                       const v = e.target.value;
-                      updateReceipt({ cliente: v, direccionObra: v !== receipt.cliente ? "" : receipt.direccionObra });
+                      seleccionarCliente(v);
                       setObraQuery("");
                       setObraOpen(false);
                       if (v !== receipt.cliente) { setAbonoReceiptId(null); setAbonoMonto(""); }
@@ -1010,7 +1068,7 @@ export default function RecibosConcretoPage() {
                     <div className="grid grid-cols-2 gap-2">
                       <div className="col-span-2">
                         <label className={lbl}>Resistencia / especificación</label>
-                        <AppSelect value={p.resistencia} onChange={(e) => updateProducto(p.id, { resistencia: e.target.value })}>
+                        <AppSelect value={p.resistencia} onChange={(e) => seleccionarResistencia(p, e.target.value)}>
                           <option value="">Seleccionar…</option>
                           {concreteReceiptResistencias.map((r) => <option key={r} value={r}>{r}</option>)}
                           {p.resistencia && !concreteReceiptResistencias.includes(p.resistencia) && <option value={p.resistencia}>{p.resistencia}</option>}

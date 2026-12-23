@@ -41,7 +41,18 @@ export default function PlantaRequired({
   return (
     <>
       {!ok && (
-        <div className="flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/8 px-4 py-3 text-sm text-amber-400">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("duro:toast", { detail: { type: "info", title: "Elige una planta", message: "Selecciona Allende o Pesquería en el selector de planta para crear registros." } }))}
+          aria-label="Por qué no puedo crear registros"
+          title="Selecciona Allende o Pesquería para crear registros"
+          className="lg:hidden shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-500 cursor-pointer"
+        >
+          <AlertTriangle size={14} />
+        </button>
+      )}
+      {!ok && (
+        <div className="hidden lg:flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/8 px-4 py-3 text-sm text-amber-400">
           <AlertTriangle size={14} className="shrink-0" />
           <span>
             Selecciona{" "}

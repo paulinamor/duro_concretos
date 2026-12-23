@@ -827,7 +827,7 @@ export default function EmpleadosPage() {
           <option value="DocsVencer">Docs por vencer</option>
         </AppSelect>
         <span className="text-xs text-gray-500">{filtered.length} empleados</span>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <button type="button" onClick={openPuestosModal} title="Gestionar catálogo de puestos"
             className="flex items-center gap-2 rounded-lg border border-[#3A3A3A] px-3 py-2 text-sm text-gray-300 hover:border-[#CC2229]/60 hover:text-white transition-colors cursor-pointer">
             <Settings2 size={15} /> Puestos

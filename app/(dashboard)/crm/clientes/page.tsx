@@ -33,6 +33,7 @@ import {
   type CalificacionCliente,
   type Cliente,
   type EstatusCliente,
+  type RazonSocialFiscal,
   type TipoCliente,
 } from "@/lib/crmClientes";
 import { COLLECTIONS, deleteDocument, getCollectionDocs, upsertDocument, where, orderBy, limit, type SolicitudAutorizacion } from "@/lib/db";
@@ -113,7 +114,25 @@ function mergeData(winner: Cliente, ...losers: Cliente[]): Partial<Cliente> {
     limiteCredito: Math.max(...all.map((c) => c.limiteCredito ?? 0)),
     notas,
     ultimaCompra,
+    razonesSociales: unirRazones(winner, losers),
   };
+}
+
+function unirRazones(winner: Cliente, losers: Cliente[]): RazonSocialFiscal[] {
+  const vistos = new Set([(winner.rfc ?? "").toUpperCase()].filter(Boolean));
+  const out: RazonSocialFiscal[] = [];
+  const agregar = (r: RazonSocialFiscal) => {
+    const rfc = (r.rfc ?? "").toUpperCase();
+    if (!rfc || vistos.has(rfc)) return;
+    vistos.add(rfc);
+    out.push({ ...r, rfc });
+  };
+  (winner.razonesSociales ?? []).forEach(agregar);
+  losers.forEach((l) => {
+    (l.razonesSociales ?? []).forEach(agregar);
+    if (l.rfc) agregar({ id: `rs-${l.id}`, razonSocial: l.razonSocial, rfc: l.rfc, regimenFiscal: l.regimenFiscal, cp: l.cp, usoCfdi: l.usoCfdi, email: l.email });
+  });
+  return out;
 }
 
 // ─── Form state ───────────────────────────────────────────────────────────────
@@ -144,6 +163,25 @@ interface ClienteForm {
   esContratista: boolean;
   clienteFinalRfc: string;
   clienteFinalNombre: string;
+  razonesSociales: RazonSocialFiscal[];
+}
+
+function nuevaRazonSocial(): RazonSocialFiscal {
+  return { id: `rs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, razonSocial: "", rfc: "", regimenFiscal: "", cp: "", usoCfdi: "", email: "" };
+}
+
+function limpiarRazones(list: RazonSocialFiscal[]): RazonSocialFiscal[] {
+  return list
+    .map((r) => ({
+      id: r.id,
+      razonSocial: r.razonSocial.trim().toUpperCase().replace(/\s+/g, " "),
+      rfc: r.rfc.trim().toUpperCase(),
+      regimenFiscal: (r.regimenFiscal ?? "").trim(),
+      cp: (r.cp ?? "").trim(),
+      usoCfdi: (r.usoCfdi ?? "").trim(),
+      email: (r.email ?? "").trim(),
+    }))
+    .filter((r) => r.razonSocial || r.rfc);
 }
 
 function emptyForm(): ClienteForm {
@@ -155,6 +193,7 @@ function emptyForm(): ClienteForm {
     limiteCredito: "0", saldoPendiente: "0", estatus: "Activo", notas: "",
     regimenFiscal: "", usoCfdi: "",
     esContratista: false, clienteFinalRfc: "", clienteFinalNombre: "",
+    razonesSociales: [],
   };
 }
 
@@ -185,6 +224,7 @@ function fromCliente(c: Cliente): ClienteForm {
     esContratista: c.esContratista ?? false,
     clienteFinalRfc: c.clienteFinalRfc ?? "",
     clienteFinalNombre: c.clienteFinalNombre ?? "",
+    razonesSociales: (c.razonesSociales ?? []).map((r) => ({ ...nuevaRazonSocial(), ...r })),
   };
 }
 
@@ -344,6 +384,71 @@ function ClienteDrawer({ open, editing, onClose, onSave, errorMsg, vendedoresLis
                   </div>
                 </>
               )}
+            </div>
+          </div>
+
+          <div>
+            <SectionDivider label="Otras razones sociales" />
+            <p className="-mt-2 mb-3 text-xs text-gray-500">Si a este cliente se le factura a más de una empresa, agrégalas aquí. Al facturar podrás elegir a cuál.</p>
+            <div className="space-y-3">
+              {form.razonesSociales.map((r, i) => {
+                const setR = (k: keyof RazonSocialFiscal, v: string) =>
+                  set("razonesSociales", form.razonesSociales.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+                return (
+                  <div key={r.id} className="rounded-xl border border-gray-200 bg-gray-50 p-3" data-testid="razon-social-adicional">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[10px] font-semibold uppercase tracking-widest text-gray-500">Razón social {i + 2}</span>
+                      <button
+                        type="button"
+                        onClick={() => set("razonesSociales", form.razonesSociales.filter((_, j) => j !== i))}
+                        className="rounded-lg p-1 text-gray-400 hover:bg-red-50 hover:text-red-500 cursor-pointer"
+                        aria-label={`Quitar razón social ${i + 2}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="col-span-2">
+                        <label className={lbl}>Razón social <span className="text-[#CC2229]">*</span></label>
+                        <input type="text" value={r.razonSocial} onChange={(e) => setR("razonSocial", e.target.value.toUpperCase())} placeholder="NOMBRE FISCAL COMPLETO" className={`${inp} uppercase`} />
+                      </div>
+                      <div>
+                        <label className={lbl}>RFC <span className="text-[#CC2229]">*</span></label>
+                        <input type="text" value={r.rfc} onChange={(e) => setR("rfc", e.target.value.toUpperCase().replace(/\s/g, ""))} placeholder="RFC" maxLength={13} className={`${inp} uppercase font-mono`} />
+                      </div>
+                      <div>
+                        <label className={lbl}>C.P. fiscal</label>
+                        <input type="text" inputMode="numeric" value={r.cp ?? ""} onChange={(e) => setR("cp", e.target.value.replace(/\D/g, "").slice(0, 5))} placeholder="64000" maxLength={5} className={inp} />
+                      </div>
+                      <div>
+                        <label className={lbl}>Régimen fiscal</label>
+                        <select value={r.regimenFiscal ?? ""} onChange={(e) => setR("regimenFiscal", e.target.value)} className={inp}>
+                          <option value="">— Sin especificar —</option>
+                          {REGIMEN_FISCAL.map((x) => <option key={x.clave} value={x.clave}>{x.clave} — {x.desc}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={lbl}>Uso de CFDI</label>
+                        <select value={r.usoCfdi ?? ""} onChange={(e) => setR("usoCfdi", e.target.value)} className={inp}>
+                          <option value="">— Sin especificar —</option>
+                          {USO_CFDI.map((x) => <option key={x.clave} value={x.clave}>{x.clave} — {x.desc}</option>)}
+                        </select>
+                      </div>
+                      <div className="col-span-2">
+                        <label className={lbl}>Correo para facturas</label>
+                        <input type="email" value={r.email ?? ""} onChange={(e) => setR("email", e.target.value)} placeholder="facturas@empresa.com" className={inp} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => set("razonesSociales", [...form.razonesSociales, nuevaRazonSocial()])}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 py-2.5 text-xs font-semibold text-gray-500 hover:border-[#CC2229]/50 hover:text-[#CC2229] cursor-pointer"
+              >
+                <Plus size={13} /> Agregar razón social
+              </button>
             </div>
           </div>
 
@@ -817,8 +922,8 @@ export default function CrmClientesPage() {
   }
 
   const totalActivos = clientes.filter((c) => c.estatus === "Activo").length;
-  const totalCarteraAnio = clientes.reduce((sum, c) => sum + c.totalComprasAnio, 0);
-  const totalSaldoPendiente = clientes.reduce((sum, c) => sum + c.saldoPendiente, 0);
+  const totalCarteraAnio = clientes.reduce((sum, c) => sum + (Number(c.totalComprasAnio) || 0), 0);
+  const totalSaldoPendiente = clientes.reduce((sum, c) => sum + (Number(c.saldoPendiente) || 0), 0);
   const nuevosEsteAnio = clientes.filter((c) => c.fechaAlta?.startsWith("2026")).length;
 
   function openCreate() { setSaveError(""); setEditing(null); setShowForm(true); }
@@ -852,6 +957,20 @@ export default function CrmClientesPage() {
     );
     if (isDuplicateName) return "Ya existe un cliente con esa razón social.";
 
+    const razonesSociales = limpiarRazones(f.razonesSociales ?? []);
+    const incompleta = razonesSociales.find((r) => !r.razonSocial || !r.rfc);
+    if (incompleta) return "Cada razón social adicional necesita nombre y RFC.";
+    const rfcMalo = razonesSociales.find((r) => r.rfc.length < 12 || r.rfc.length > 13);
+    if (rfcMalo) return `El RFC ${rfcMalo.rfc} no es válido (debe tener 12 o 13 caracteres).`;
+    const rfcsPropios = [rfc, ...razonesSociales.map((r) => r.rfc)].filter((x) => x.length > 3);
+    if (new Set(rfcsPropios).size !== rfcsPropios.length) return "Hay un RFC repetido entre las razones sociales de este cliente.";
+    const choque = razonesSociales.find((r) => clientes.some((c) => c.id !== editing?.id &&
+      ((c.rfc ?? "").toUpperCase() === r.rfc || (c.razonesSociales ?? []).some((x) => (x.rfc ?? "").toUpperCase() === r.rfc))));
+    if (choque) return `El RFC ${choque.rfc} ya está registrado en otro cliente.`;
+    if (rfc.length > 3 && clientes.some((c) => c.id !== editing?.id && (c.razonesSociales ?? []).some((x) => (x.rfc ?? "").toUpperCase() === rfc))) {
+      return "Ese RFC ya está registrado como razón social de otro cliente.";
+    }
+
     // Non-admin creating a NEW client → send solicitud instead of saving directly
     if (!isAdmin && !editing) {
       const sol: Omit<SolicitudAutorizacion, "id"> = {
@@ -868,6 +987,7 @@ export default function CrmClientesPage() {
           limiteCredito: 0, saldoPendiente: 0, diasCredito: Number(f.diasCredito ?? 30),
           ultimaCompra: "—", totalComprasAnio: 0, m3Acumulados: 0,
           estatus: "Activo", calificacion: "B", fechaAlta: todayCST(), notas: f.notas,
+          ...(razonesSociales.length > 0 ? { razonesSociales } : {}),
         },
         motivo: `Solicitud de registro de cliente desde CRM. Solicitante: ${session?.name ?? session?.email ?? "—"}.`,
         solicitanteNombre: session?.name ?? "—",
@@ -920,13 +1040,14 @@ export default function CrmClientesPage() {
       esContratista: f.esContratista ?? false,
       ...(f.esContratista && f.clienteFinalRfc.trim()    ? { clienteFinalRfc:    f.clienteFinalRfc.trim().toUpperCase()    } : { clienteFinalRfc:    "" }),
       ...(f.esContratista && f.clienteFinalNombre.trim() ? { clienteFinalNombre: f.clienteFinalNombre.trim() } : { clienteFinalNombre: "" }),
+      razonesSociales,
     };
 
+    const { id: _id, ...data } = next;
+    await upsertDocument(COLLECTIONS.clientes, _id, data);
     setClientes((current) =>
       editing ? current.map((c) => (c.id === editing.id ? next : c)) : [next, ...current],
     );
-    const { id: _id, ...data } = next;
-    await upsertDocument(COLLECTIONS.clientes, _id, data);
 
     // Cascada: si cambió el nombre, actualiza todas las colecciones que lo referencian
     if (editing && editing.razonSocial !== razonSocial) {
@@ -1187,6 +1308,15 @@ export default function CrmClientesPage() {
                 <div className="min-w-0">
                   <h3 className="text-white font-semibold text-sm leading-tight truncate">{detail.razonSocial}</h3>
                   <p className="text-gray-500 text-xs mt-0.5 font-mono">{detail.rfc}</p>
+                  {(detail.razonesSociales ?? []).length > 0 && (
+                    <div className="mt-1.5 space-y-0.5">
+                      {(detail.razonesSociales ?? []).map((r) => (
+                        <p key={r.id} className="text-[11px] text-gray-400 truncate">
+                          + {r.razonSocial} <span className="font-mono text-gray-500">{r.rfc}</span>
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
               <button onClick={() => setDetail(null)} className="shrink-0 rounded-lg p-1.5 text-gray-400 hover:bg-white/8 hover:text-white transition-colors"><X size={18} /></button>
